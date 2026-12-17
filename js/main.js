@@ -38,7 +38,7 @@ function pointer() {
   st.addEventListener('pointerdown', e => { P = who(); if (P) { P.down(...xy(e)); try { st.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } } }); st.addEventListener('pointermove', e => { if (P) P.move(...xy(e)); }); for (const t of ['pointerup', 'pointercancel']) st.addEventListener(t, () => { if (P) P.up(); P = null; });
 }
 async function boot() {
-  const b = $('.boot-bar i'); initEvents(); side(); pointer(); onGo(redo); for (const t of ['pointerdown', 'keydown']) addEventListener(t, unlock, { passive: true });
+  const b = $('.boot-bar i'); initEvents(); side(); pointer(); fullscreen(); onGo(redo); for (const t of ['pointerdown', 'keydown']) addEventListener(t, unlock, { passive: true });
   addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (playKey(e, true)) return; if (e.key === 'Escape') { if ($('#modal').classList.contains('on')) { const x = $('#modal [data-x]'); if (x) x.click(); } else closeSheet(); } }); addEventListener('keyup', e => playKey(e, false));
   b.style.width = '40%'; const ok = initEngine($('#gl')); if (!ok) { $('#boot p').textContent = '이 브라우저에서는 3D 화면을 열 수 없어요. 크롬이나 엣지 최신 버전으로 열어 주세요.'; return; }
   try { await Promise.race([loadCat(), new Promise((_, n) => setTimeout(() => n(new Error('시간 초과')), 30000))]); } catch (e) { console.error(e); $('#boot p').innerHTML = '3D 파일을 불러오지 못했어요.<br>인터넷을 확인하고 새로고침해 주세요.'; return; }
@@ -47,3 +47,11 @@ async function boot() {
 }
 boot();
 if (new URLSearchParams(location.search).has('debug')) window.__tf = { eng, scenes, go, SC, get S() { return S; }, MOCK };
+/* 전체 화면 버튼 (목업용 임시). 폰에서만 보이고, 아이폰처럼 기능이 없는 브라우저에서는 숨겨요 */
+function fullscreen() {
+  const b = $('#fsbtn'), d = document, el = d.documentElement;
+  if (!d.fullscreenEnabled || !matchMedia('(pointer: coarse)').matches) return;
+  b.hidden = false; el.classList.add('hasfs');
+  b.onclick = () => { b.blur(); (d.fullscreenElement ? d.exitFullscreen() : el.requestFullscreen({ navigationUI: 'hide' })).catch(() => toast('이 브라우저에서는 전체 화면을 열 수 없어요')); };
+  d.addEventListener('fullscreenchange', () => { const f = !!d.fullscreenElement, t = f ? '전체 화면 끝내기' : '전체 화면'; el.classList.toggle('fs', f); b.title = t; b.setAttribute('aria-label', t); });
+}
