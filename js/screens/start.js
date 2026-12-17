@@ -5,13 +5,14 @@ import { LEVELS, PLANS, BANNED } from '../data.js';
 import { eng, showScene } from '../three/core.js';
 import { scenes } from '../scenes.js';
 import { setMood } from '../audio.js';
+import { fullBtn } from '../full.js';
 import { startStage } from './play.js';
 
 screen('title', {
   code: '—', title: '첫 화면', over: true, noHist: true,
   html: () => `<div class="title-top"><p class="title-kick">나를 닮아 가는 운동 친구</p><h1 class="logo">트윈핏</h1></div>
     <div class="title-bot"><button class="btn big wide" data-a="login">구글 계정으로 시작하기</button>
-    <button class="btn white wide" data-a="demo">체험 데이터로 둘러보기</button><p class="title-note">목업이라 실제 로그인은 하지 않아요. 체험 데이터는 레벨 7 계정으로 모든 화면을 볼 수 있어요.</p></div>`,
+    <button class="btn white wide" data-a="demo">체험 데이터로 둘러보기</button>${fullBtn()}<p class="title-note">목업이라 실제 로그인은 하지 않아요. 체험 데이터는 레벨 7 계정으로 모든 화면을 볼 수 있어요.</p></div>`,
   enter() { setMood('home'); showScene(scenes.run, { mode: 'demo', cam: 'title', theme: 'forest', animal: 'cat', skin: 'basic', speed: 6.4, kinds: ['jump', 'side', 'squat', 'punch'], seed: 5 }); },
 });
 on({

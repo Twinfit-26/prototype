@@ -4,6 +4,7 @@ import { S, bodyName, needExp, planDays, save, wipe } from '../state.js';
 import { PLANS, TITLES } from '../data.js';
 import { me } from '../scenes.js';
 import { setMood, sfx } from '../audio.js';
+import { fullCard } from '../full.js';
 import { planSheet } from './record.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'], title = () => TITLES.find(t => t.id === S.title);
@@ -12,6 +13,7 @@ screen('settings', {
   code: 'S-15', title: '내 정보 · 설정', tab: 'home',
   html: () => `${head('내 정보', 1)}<section class="card prof"><span class="av l">${th('a', S.animal + ':' + me().skin)}</span><div class="grow"><small class="tag or">${title().name}</small><h3>Lv.${S.lv} ${esc(S.name)}</h3><p class="tiny">${bodyName()} 체형 · 친구 코드 ${S.code}</p>${bar(S.exp, needExp(S.lv), 'blue')}<p class="tiny num">경험치 ${expLine()} · 다음 레벨에 코인 50</p></div></section>
     <section class="card"><h3>칭호</h3><div class="titles">${TITLES.map(t => S.titles.includes(t.id) ? `<button class="${S.title === t.id ? 'on' : ''}" data-a="title" data-v="${t.id}" aria-pressed="${S.title === t.id}">${ic('medal')}${t.name}</button>` : `<button class="no" data-a="title-no" data-v="${t.how}">${ic('lock')}?</button>`).join('')}</div></section>
+    ${fullCard()}
     <section class="card"><h3>소리</h3>${[['bgm', '배경음'], ['sfx', '효과음']].map(([k, n]) => `<label class="vol"><span>${n}</span><input type="range" min="0" max="100" value="${S.set[k]}" data-vol="${k}"><b class="num">${S.set[k]}</b></label>`).join('')}</section>
     <section class="card"><h3>운동</h3><div class="list">${row('alarm', 'bell', '운동 알림', S.set.alarm ? `매일 ${S.set.time} · ${planDays().map(d => WD[d]).join(' ')}` : '꺼져 있어요')}${row('plan', 'flag', '운동 플랜', `${PLANS.find(p => p.n === S.plan).name}${S.planNext ? ` → 다음 주부터 ${PLANS.find(p => p.n === S.planNext).name}` : ` (${planDays().map(d => WD[d]).join(' · ')})`}`)}<div class="li"><span class="q-i">${ic('shield')}</span><div class="grow"><b>무릎·허리 보호</b><span class="tiny">점프 같은 동작을 무릎 들기로 바꿔요</span></div>${sw(S.protect, 'protect', '무릎·허리 보호')}</div></div></section>
     <section class="card"><h3>개인 정보 · 도움</h3><div class="list">${row('share', 'people', '기록 공개', [['weight', '체중'], ['workout', '운동'], ['journal', '회고록']].filter(([k]) => S.share[k]).map(x => x[1]).join(' · ') || '아무것도 공개하지 않아요')}${row('ask', 'mail', '문의 · 건의', S.inquiries.length ? `보낸 문의 ${S.inquiries.length}개` : '궁금한 점을 보내 주세요')}</div></section>
