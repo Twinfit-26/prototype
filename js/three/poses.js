@@ -1,5 +1,6 @@
 /* 운동 자세. p = 0~1 한 번의 진행도. 값 이름:
-   y 높이 · sq 눌림 · lean 앞으로 숙임 · tilt 옆으로 · twist 비틀기 · x 옆 이동 · pitch 몸 전체 눕힘 · aL/aR [앞, 옆] · lL/lR [앞, 옆] · hx 고개 */
+   y 높이 · sq 눌림 · lean 앞으로 숙임 · tilt 옆으로 · twist 비틀기 · x 옆 이동 · pitch 몸 전체 눕힘 · aL/aR [앞, 옆] · lL/lR [앞, 옆] · hx 고개
+   eL/eR 팔꿈치 · kL/kR 무릎 굽힘 · pl 1이면 발을 바닥에 붙여요 (뼈대가 있는 캐릭터만 써요) */
 const S = Math.sin, PI = Math.PI, up = p => S(Math.min(1, Math.max(0, p)) * PI), side = p => (p % 1) < .5 ? 1 : -1, half = p => S(((p * 2) % 1) * PI);
 export const POSES = {
   idle: p => ({ sq: 1 + .012 * S(p * 2 * PI), aL: [.05, .16 + .03 * S(p * 2 * PI)], aR: [.05, .16 + .03 * S(p * 2 * PI)] }),
@@ -52,6 +53,15 @@ export const POSES = {
   guard: p => ({ sq: .84 + .01 * S(p * 4 * PI), lean: .1, aL: [1.9, -.15], aR: [1.9, -.15], lL: [.2, .3], lR: [-.2, .3] }),
   cheer: p => { const k = Math.abs(S(p * 2 * PI)); return { y: .1 * k, aL: [.2, 2.8], aR: [.2, .3], twist: .15 * S(p * 2 * PI) }; },
 };
-export const pose = (name, p) => (POSES[name] || POSES.idle)(p);
+/* 관절 굽힘은 여기서 한꺼번에 정해요 */
+const PLANT = new Set(['idle', 'squat', 'duck', 'lunge', 'sideLunge', 'punch', 'hook', 'upper', 'twist', 'guard', 'press', 'raise', 'front', 'bend', 'hinge', 'row', 'clap', 'stretch', 'wave', 'sad', 'circle', 'swim']);
+const ARM = { punch: a => a[1] > .3 ? 1.7 : Math.max(0, 1.5 - (a[0] - 1) * 2.5), hook: a => a[1] === .5 ? 1.7 : 1.1, upper: a => a[1] > .3 ? 1.7 : 1.5, guard: () => 1.6, run: () => 1.3, knee: a => a[0] > 0 ? 1.2 * a[0] : .5, butt: () => 1.3, kick: () => 1.4, sideKick: () => 1.1, row: a => Math.max(0, 1.3 - a[0]) * .8, pushup: a => Math.max(0, a[1] - .15) * 1.6, twist: () => 1, sit: () => .6, sleep: () => .9, eat: () => .7, skate: () => .8 };
+const KNEE = { run: l => .35 + Math.max(0, l) * .9 + Math.max(0, -l) * .8, walk: l => Math.max(0, l) * .9, knee: l => l * 1.1, climber: l => l * 1.2, tuck: l => l * 1.3, jump: l => l * 1.2, jumpPose: l => l * 1.3, situp: l => l * 1.4, bridge: l => l * 1.5, crawl: l => l * 1.6, balance: l => Math.max(0, -l) * .3, hit: l => l * .8 };
+export const pose = (name, p) => {
+  const q = (POSES[name] || POSES.idle)(p), z = [0, 0], A = ARM[name], K = KNEE[name]; if (name === 'burpee') return p < .3 ? pose('squat', p / .6) : p < .62 ? pose('pushup', (p - .3) / .32) : pose('jump', (p - .62) / .38);
+  const o = { ...q, eL: A ? A(q.aL || z) : .12, eR: A ? A(q.aR || z) : .12, kL: K ? K((q.lL || z)[0]) : 0, kR: K ? K((q.lR || z)[0]) : 0, pl: PLANT.has(name) ? 1 : 0 };
+  if (name === 'butt') for (const s of 'LR') { o['k' + s] = -q['l' + s][0] * 1.5; o['l' + s] = [q['l' + s][0] * .15, 0]; }                    // 뒤꿈치를 엉덩이로
+  return o;
+};
 /* 좌우를 번갈아 하는 동작: 한 번 누를 때 절반만 진행해요 */
 export const HALF = new Set(['punch', 'hook', 'upper', 'lunge', 'sideLunge', 'knee', 'butt', 'kick', 'sideKick', 'climber']);
