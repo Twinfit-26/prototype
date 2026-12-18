@@ -1,0 +1,46 @@
+# main 브랜치는 사이트 맨 위(/)에, dev 브랜치는 /dev/ 아래에 함께 올려요.
+name: Pages (main + dev)
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: main 가져오기
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: site
+      - name: dev 가져오기
+        uses: actions/checkout@v7
+        with:
+          ref: dev
+          path: dev-src
+      - name: 한 폴더로 모으기
+        run: |
+          rm -rf site/.git site/.github dev-src/.git dev-src/.github
+          mkdir -p site/dev
+          cp -a dev-src/. site/dev/
+          ls site | head -20
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
