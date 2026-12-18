@@ -1,9 +1,10 @@
-# main 브랜치는 사이트 맨 위(/)에, dev 브랜치는 /dev/ 아래에 함께 올려요.
-name: Pages (main + dev)
+# main 브랜치는 사이트 맨 위(/)에, 나머지 브랜치는 /브랜치이름/ 아래에 함께 올려요. (dev → /dev/, dev2 → /dev2/)
+# 새 브랜치를 올리려면 저장소 설정 › Environments › github-pages 의 배포 허용 브랜치에도 그 이름을 넣어야 해요.
+name: Pages (모든 브랜치)
 
 on:
   push:
-    branches: [main, dev]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -22,22 +23,26 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: main 가져오기
+      - name: 저장소 가져오기 (모든 브랜치)
         uses: actions/checkout@v7
         with:
           ref: main
-          path: site
-      - name: dev 가져오기
-        uses: actions/checkout@v7
-        with:
-          ref: dev
-          path: dev-src
+          path: repo
+          fetch-depth: 0
       - name: 한 폴더로 모으기
         run: |
-          rm -rf site/.git site/.github dev-src/.git dev-src/.github
-          mkdir -p site/dev
-          cp -a dev-src/. site/dev/
-          ls site | head -20
+          mkdir -p site
+          git -C repo archive origin/main | tar -x -C site
+          rm -rf site/.github
+          for b in $(git -C repo for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin | grep -vx -e main -e HEAD -e gh-pages); do
+            d=$(echo "$b" | tr '/' '-')
+            if [ -e "site/$d" ]; then echo "건너뜀: $b (main 에 같은 이름의 폴더가 있어요)"; continue; fi
+            mkdir -p "site/$d"
+            git -C repo archive "origin/$b" | tar -x -C "site/$d"
+            rm -rf "site/$d/.github"
+            echo "올림: $b → /$d/"
+          done
+          ls site | head -30
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
