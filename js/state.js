@@ -1,7 +1,7 @@
 /* 상태 저장과 규칙(보상·입장·뽑기·퀘스트). 실제 앱에서는 서버 함수가 할 계산을 목업에서는 여기서 흉내 내요 */
 import { ANIMAL, BANNERS, BASE_ANIMALS, DAILY, GUIDE, ATTEND, FRIENDS, REQUESTS, MOVES, MOVE, RARITY, SKINS, SKIN, STAGES, STAGE, STAR_REWARD, STORY_FREE, TICKET_PRICE, AD_STORY_MAX, AD_CLOUD_MAX, CHALLENGES, PLANS, LEVELS, FOOD, TITLES } from './data.js';
 
-const KEY = 'twinfit.proto.v1';
+const KEY = 'twinfit.proto.v1' + (/\/dev\//.test(location.pathname) ? '.dev' : '');   // …/dev/ 미리보기는 저장값을 따로 써요(공개 주소의 저장값과 섞이지 않게)
 export const pad = n => String(n).padStart(2, '0');
 export const dkey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const addDays = (d, n) => { const q = new Date(d); q.setDate(q.getDate() + n); return q; };
