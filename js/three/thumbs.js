@@ -37,5 +37,7 @@ export function fillThumbs(root) {
   if (!init()) return; const want = new Map(); root.querySelectorAll('img[data-th]:not(.ok)').forEach(i => { const k = i.dataset.th; if (cache.has(k)) { i.src = cache.get(k); i.classList.add('ok'); } else { if (!want.has(k)) want.set(k, []); want.get(k).push(i); } });
   want.forEach((imgs, key) => { const q = queue.find(x => x.key === key); if (q) q.imgs.push(...imgs); else queue.push({ key, imgs }); }); if (queue.length && !busy) { busy = true; requestAnimationFrame(work); }
 }
+/* 모델이 바뀐 동물의 그림은 다시 찍게 지워요 */
+export function forgetThumbs(test) { for (const k of [...cache.keys()]) if (test(k)) cache.delete(k); }
 /* kind: a 얼굴 · b 전신 · m 동작 · i 가구 · x 몬스터 · f 먹이 · t 테마 */
 export const th = (kind, id, cls = '', alt = '') => `<img class="th ${cls}" data-th="${kind}:${id}" alt="${alt}" draggable="false" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">`;

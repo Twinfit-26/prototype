@@ -1,6 +1,6 @@
 /* S-18 운동 중 (스토리 · 도전 · 미니게임 · 보스 · 대결 · 협동) 과 S-16 결과 */
 import { $, $$, bar, closeModal, cur, draw, esc, fmt, go, ic, modal, on, price, screen, stars, th, toast, needMoney, back } from '../ui.js';
-import { S, MOCK, adTicket, buyTicket, diffK, entriesLeft, finish, friendOf, nowStage, save, stageOpen, useEntry, markGuide, rewardText } from '../state.js';
+import { S, MOCK, adTicket, buyTicket, diffK, entriesLeft, finish, friendOf, nowStage, save, stageOpen, useEntry, markGuide, rewardText, sayAs } from '../state.js';
 import { STAGE, STAGES, CHAPTERS, CHALLENGES, MOVE, MOVES, ANIMAL, AD_STORY_MAX, TICKET_PRICE, RARITY } from '../data.js';
 import { eng, hideScene, showScene, clamp } from '../three/core.js';
 import { scenes, me } from '../scenes.js';
@@ -14,7 +14,7 @@ const kName = k => k === 'jump' && S.protect ? '무릎 들기' : KIND[k].n, kIco
 export function startStage(id, o = {}) {
   const st = STAGE[id]; if (!stageOpen(id)) { toast('앞 스테이지를 깨면 열려요'); return; }
   if (!o.tutorial && !o.free) { if (entriesLeft() <= 0) { noEntry(id); return; } useEntry(); }
-  begin({ mode: 'story', stage: id, tutorial: o.tutorial, title: `스토리 ${id}`, kind: st.boss ? 'boss' : 'run' });
+  begin({ mode: 'story', stage: id, tutorial: o.tutorial, title: `스토리 ${id}`, kind: st.boss ? 'boss' : 'run', retry: o.retry || 0 });
 }
 export function noEntry(id) {
   const left = AD_STORY_MAX - S.daily.adStory;
@@ -193,10 +193,20 @@ function away(v) {
 }
 on({
   'cam-away': () => away(!G.away), 'pl-check': check,
-  quit: () => { if (!G || G.phase === 'done') return; const run = G.k === 'run' && G.phase === 'play' && !G.away; if (run) scenes.run.st.paused = true; const ph = G.phase; G.phase = 'hold'; clearTimeout(G.tm); modal({ title: '그만할까요?', body: G.mode === 'story' && !G.tutorial ? '지금 나가면 별과 보상은 없고, 입장 횟수는 돌아오지 않아요.' : '지금 나가면 이번 기록은 남지 않아요.', lock: true, btns: [{ t: '계속하기', c: 'white', f: () => { G.phase = ph; if (run) scenes.run.st.paused = false; if (ph === 'ready') check(); else if (ph === 'wait') nextTm(); } }, { t: '그만하기', f: leaveGame }] }); },
+  quit: () => { if (!G || G.phase === 'done') return; const run = G.k === 'run' && G.phase === 'play' && !G.away; if (run) scenes.run.st.paused = true; const ph = G.phase; G.phase = 'hold'; clearTimeout(G.tm); modal({ title: '그만할까요?', body: G.mode === 'story' && !G.tutorial ? '지금 나가면 별과 보상은 없고, 입장 횟수는 돌아오지 않아요.' : '지금 나가면 이번 기록은 남지 않아요.', lock: true, col: true, btns: [{ t: '계속하기', f: () => { G.phase = ph; if (run) scenes.run.st.paused = false; if (ph === 'ready') check(); else if (ph === 'wait') nextTm(); } }, ...(canEarly(ph) ? [{ t: '여기까지 하고 끝내기', c: 'green', f: finishEarly }] : []), { t: canEarly(ph) ? '기록 없이 그만하기' : '그만하기', c: 'white', f: leaveGame }] }); },
   'quit-now': () => leaveGame(),
 });
 function nextTm() { if (G && G.kind === 'duel') { G.round = Math.min(2, G.round + 1); G.ot = 0; G.phase = 'ready'; draw(); ready(); } }
+/* 운동 도중에 끝내기: 지금까지 한 만큼 기록(과 경험치)을 남기고 결과 화면으로 가요. 친구와 하는 대결·협동과 튜토리얼에서는 못 써요 */
+const canEarly = ph => G && ph === 'play' && !G.tutorial && ['story', 'race', 'limit', 'mini'].includes(G.mode);
+function finishEarly() {
+  const g = G, s = g.k === 'run' ? scenes.run.st : null; clearTimeout(g.tm); g.phase = 'done';
+  if (g.mode === 'story') result({ stage: g.stage, star: 0, early: true, score: s ? s.score : g.score, sec: s ? s.t : g.sec, reps: s ? s.reps : g.reps, by: s ? s.by : undefined, combo: s ? s.maxCombo : 0 });
+  else if (g.mode === 'race') result({ fail: true, early: true, value: null, sec: s.t, reps: Math.max(0, s.reps - Math.round((s.by.run || 0) * .9)), by: s.by });
+  else if (g.mode === 'limit') result({ value: g.reps, early: true, sec: g.sec, reps: g.reps });
+  else result({ move: g.move, early: true, sec: g.sec, reps: g.reps });
+}
+const freeRetry = () => !!R && R.mode === 'story' && !R.tutorial && (R.g.retry || 0) < 1;
 function leaveGame() { const g = G; clearTimeout(g.tm); eng.after = null; G = null; go({ story: 'story', race: 'challenge', limit: 'challenge', mini: 'mini', duel: 'multi', coop: 'multi' }[g.mode], {}, { replace: true }); }
 
 /* ---------- 카메라 칸: 자세 선 그림 ---------- */
@@ -221,15 +231,15 @@ screen('result', {
   code: 'S-16', title: '운동 결과', over: true, noHist: true, cls: 'res',
   html: () => {
     if (!R) return '<div class="tut-card"><h2>아직 운동 결과가 없어요</h2><button class="btn wide" data-a="tab" data-v="story">운동하러 가기</button></div>';
-    const st = R.mode === 'story', win = ok(); let mid = '', btn = '';
-    if (st) { mid = win ? `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < R.star ? 'on' : ''}" style="animation-delay:${.25 + i * .22}s">${ic('star')}</span>`).join('')}</div><p class="r-score num">${fmt(R.score)}점${R.best ? '<em>최고 기록</em>' : ''}</p>` : `<p class="sub">코스 끝까지 가면 클리어예요. 다시 도전해 볼까요?</p>`; const nx = STAGES[STAGE[R.stage].k + 1]; btn = R.tutorial ? (win ? '<button class="btn big wide" data-a="r-home">홈으로 가기</button>' : '<button class="btn big wide" data-a="r-again">다시 하기</button>') : `<button class="btn white" data-a="r-again">다시 하기</button>${win && nx ? `<button class="btn" data-a="r-next">다음 ${nx.id}</button>` : '<button class="btn" data-a="r-map">스테이지 보기</button>'}`; }
-    else if (R.mode === 'race' || R.mode === 'limit') { const C = CHALLENGES[R.mode]; mid = `<p class="r-val num">${R.mode === 'race' ? R.value.toFixed(1) : R.value}<small>${C.unit}</small>${R.best ? '<em>최고 기록</em>' : ''}</p><div class="r-steps">${C.steps.map((s, i) => `<i class="${i < S.challenge[R.mode + 'Step'] ? 'on' : ''}">${s}${C.unit}</i>`).join('')}</div>${R.steps ? `<p class="sub">새로 깬 단계 ${R.steps}개!</p>` : ''}`; btn = '<button class="btn white" data-a="r-again">다시 하기</button><button class="btn" data-a="r-rank">순위 보기</button>'; }
+    const st = R.mode === 'story', win = ok(), again = `<button class="btn white r-ag" data-a="r-again">다시 하기${st && !R.tutorial ? `<small class="${freeRetry() ? 'free' : ''}">${freeRetry() ? '첫 번째는 무료' : `입장 1번 사용 · ${entriesLeft()}번 남음`}</small>` : ''}</button>`; let mid = '', btn = '';
+    if (st) { mid = win ? `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < R.star ? 'on' : ''}" style="animation-delay:${.25 + i * .22}s">${ic('star')}</span>`).join('')}</div><p class="r-score num">${fmt(R.score)}점${R.best ? '<em>최고 기록</em>' : ''}</p>` : `<p class="sub">${R.early ? '끝까지 가지 않아 별은 없지만, 운동한 만큼 기록과 경험치는 남았어요.' : '코스 끝까지 가면 클리어예요. 다시 도전해 볼까요?'}</p>`; const nx = STAGES[STAGE[R.stage].k + 1]; btn = R.tutorial ? (win ? '<button class="btn big wide" data-a="r-home">홈으로 가기</button>' : '<button class="btn big wide" data-a="r-again">다시 하기</button>') : `${again}${win && nx ? `<button class="btn" data-a="r-next">다음 ${nx.id}</button>` : '<button class="btn" data-a="r-map">스테이지 보기</button>'}`; }
+    else if (R.mode === 'race' || R.mode === 'limit') { const C = CHALLENGES[R.mode]; mid = R.value == null ? '<p class="sub">끝까지 달리지 않아 기록은 남지 않았어요. 운동한 만큼 경험치는 받았어요.</p>' : `<p class="r-val num">${R.mode === 'race' ? R.value.toFixed(1) : R.value}<small>${C.unit}</small>${R.best ? '<em>최고 기록</em>' : ''}</p><div class="r-steps">${C.steps.map((s, i) => `<i class="${i < S.challenge[R.mode + 'Step'] ? 'on' : ''}">${s}${C.unit}</i>`).join('')}</div>${R.steps ? `<p class="sub">새로 깬 단계 ${R.steps}개!</p>` : ''}`; btn = '<button class="btn white" data-a="r-again">다시 하기</button><button class="btn" data-a="r-rank">순위 보기</button>'; }
     else if (R.mode === 'mini') { mid = `<p class="r-val num">${R.reps}<small>회</small></p><p class="sub">${MOVE[R.move].name} · ${MOVE[R.move].part} 운동</p>`; btn = '<button class="btn white" data-a="r-again">다시 하기</button><button class="btn" data-a="r-mini">다른 동작</button>'; }
     else if (R.mode === 'duel') { mid = `<table class="r-duel"><tr><th></th><th>나</th><th>${esc(R.foe.name)}</th></tr>${[0, 1, 2].map(i => `<tr><td>${i + 1}판 ${i < 2 ? MOVE[R.g.moves[i]].name : '레이싱'}</td><td class="${R.my[i] >= R.op[i] ? 'w' : ''}">${fmt(R.my[i])}</td><td class="${R.op[i] > R.my[i] ? 'w' : ''}">${fmt(R.op[i])}</td></tr>`).join('')}<tr class="t"><td>합계</td><td>${fmt(sum(R.my))}</td><td>${fmt(sum(R.op))}</td></tr></table>`; btn = '<button class="btn white" data-a="r-multi">나가기</button><button class="btn" data-a="r-again">다시 겨루기</button>'; }
     else { mid = `<div class="r-mates">${R.counts.map((c, i) => `<div><span class="av">${th('a', i ? R.g.mates[i - 1].animal + ':' + R.g.mates[i - 1].skin : S.animal + ':' + me().skin)}</span><b>${c}회</b><small>${i ? esc(R.g.mates[i - 1].name) : '나'}</small></div>`).join('')}</div>`; btn = '<button class="btn white" data-a="r-multi">나가기</button><button class="btn" data-a="r-again">다시 하기</button>'; }
-    const head = st ? (win ? (R.stage.endsWith('-10') ? '보스를 물리쳤어요!' : '클리어!') : '아쉬워요') : R.mode === 'duel' ? (R.win ? '이겼어요!' : R.draw ? '비겼어요' : '졌어요') : R.mode === 'coop' ? (R.win ? '고래를 깨웠어요!' : '시간이 모자랐어요') : R.best ? '신기록이에요!' : '잘했어요!';
+    const head = R.early ? '여기까지!' : st ? (win ? (R.stage.endsWith('-10') ? '보스를 물리쳤어요!' : '클리어!') : '아쉬워요') : R.mode === 'duel' ? (R.win ? '이겼어요!' : R.draw ? '비겼어요' : '졌어요') : R.mode === 'coop' ? (R.win ? '고래를 깨웠어요!' : '시간이 모자랐어요') : R.best ? '신기록이에요!' : '잘했어요!';
     const by = R.by ? Object.entries(R.by).map(([k, n]) => `${kName(k)} ${n}`).join(' · ') : '';
-    return `<div class="bubble rb"><b>${win ? ['오늘 최고였어!', '우리 좀 멋진데?', '다리가 튼튼해졌어!'][Math.floor(R.reps % 3)] : '괜찮아, 한 번 더 하자!'}</b></div><div class="r-card"><p class="tiny">${R.title} 결과</p><h2>${head}</h2>${mid}${R.offline ? `<div class="offl">${ic('wifi')}<span>인터넷이 끊겨 있어요. 기록은 남았고, 보상은 다시 연결되면 받아요.</span></div>` : ''}${reward() ? `<div class="rws ${R.offline ? 'pend' : ''}">${reward()}</div>` : R.mode === 'duel' ? '<p class="sub">경험치는 이긴 사람만 받아요.</p>' : ''}${by ? `<p class="tiny by">${by}</p>` : ''}<div class="r-btn">${btn}</div></div>`;
+    return `<div class="bubble rb"><b>${sayAs(R.early ? '오늘은 여기까지! 수고했어' : win ? ['오늘 최고였어!', '우리 좀 멋진데?', '다리가 튼튼해졌어!'][Math.floor(R.reps % 3)] : '괜찮아, 한 번 더 하자!')}</b></div><div class="r-card"><p class="tiny">${R.title} 결과</p><h2>${head}</h2>${mid}${R.offline ? `<div class="offl">${ic('wifi')}<span>인터넷이 끊겨 있어요. 기록은 남았고, 보상은 다시 연결되면 받아요.</span></div>` : ''}${reward() ? `<div class="rws ${R.offline ? 'pend' : ''}">${reward()}</div>` : R.mode === 'duel' ? '<p class="sub">경험치는 이긴 사람만 받아요.</p>' : ''}${by ? `<p class="tiny by">${by}</p>` : ''}<div class="r-btn">${btn}</div>${R.tutorial || R.mode === 'duel' || R.mode === 'coop' ? '' : `<button class="btn link wide r-exit" data-a="r-exit">${ic('out')}운동 끝내고 나가기</button>`}</div>`;
   },
   enter() {
     const win = R && ok(); setMood('home'); showScene(scenes.show, { ...(S ? me() : { animal: 'cat' }), pose: win ? 'happy' : 'sad', bg: win ? (R && R.star === 3 ? 'gold' : 'mint') : 'blue', view: [.245, 8.2], auto: true }); if (!R) return;
@@ -238,7 +248,7 @@ screen('result', {
   },
 });
 on({
-  'r-again': () => { const g = R.g; if (g.mode === 'story') startStage(g.stage, { tutorial: g.tutorial }); else if (g.mode === 'mini') startMini(g.move); else if (g.mode === 'duel') startDuel(g.foe.id); else if (g.mode === 'coop') startCoop(g.mates.map(m => m.id)); else startChallenge(g.mode); },
-  'r-next': () => { const n = STAGES[STAGE[R.stage].k + 1]; startStage(n.id); }, 'r-map': () => go('story'), 'r-rank': () => go('challenge'), 'r-mini': () => go('mini'), 'r-multi': () => go('multi'), 'r-home': () => go('home', { welcome: 1 }),
+  'r-again': () => { const g = R.g; if (g.mode === 'story') startStage(g.stage, { tutorial: g.tutorial, free: freeRetry(), retry: (g.retry || 0) + 1 }); else if (g.mode === 'mini') startMini(g.move); else if (g.mode === 'duel') startDuel(g.foe.id); else if (g.mode === 'coop') startCoop(g.mates.map(m => m.id)); else startChallenge(g.mode); },
+  'r-next': () => { const n = STAGES[STAGE[R.stage].k + 1]; startStage(n.id); }, 'r-map': () => go('story'), 'r-rank': () => go('challenge', { k: R.mode, rank: 1 }), 'r-mini': () => go('mini'), 'r-multi': () => go('multi'), 'r-home': () => go('home', { welcome: 1 }), 'r-exit': () => { sfx('good'); go('home'); toast('수고했어요! 오늘 기록은 기록 탭에서 볼 수 있어요'); },
 });
 export const inPlay = () => !!G && $('#view').classList.contains('play');

@@ -1,10 +1,21 @@
 /* S-01 홈(3D 방 · 돌봄 · 꾸미기 · 손님) · 친구 방 구경 · S-14 퀘스트와 출석 */
 import { $, bar, back, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast, wallet } from '../ui.js';
-import { S, MOCK, needExp, attend, attendedToday, bodyName, claimAll, claimQuest, curAnimal, dkey, feed, friendOf, markDaily, markGuide, planDays, questState, readyRewards, rewardText, save, spare } from '../state.js';
+import { S, MOCK, addDays, needExp, sayAs, friendRoom, attend, attendedToday, bodyName, claimAll, claimQuest, curAnimal, dkey, feed, friendOf, markDaily, markGuide, planDays, questState, readyRewards, rewardText, save, spare } from '../state.js';
 import { ANIMAL, ATTEND, DAILY, FOODS, GUIDE, ITEM, ITEMS, SAY, THEME, THEMES, TITLES } from '../data.js';
 import { eng, showScene } from '../three/core.js';
 import { scenes, me, isNight } from '../scenes.js';
 import { setMood, sfx } from '../audio.js';
+
+/* 연속 기록: 하루에 한 번, 앱에 들어와 홈이 열릴 때 화면 가운데에 크게 보여 줘요 (눌러서 닫거나 3초 뒤 사라져요) */
+const WDS = ['일', '월', '화', '수', '목', '금', '토'];
+function streakFx() {
+  if (!S.streak || S.daily.streakFx) return; S.daily.streakFx = 1; save();
+  const t = new Date(), has = new Set(S.logs.map(l => l.d)), plan = planDays(), days = Array.from({ length: 7 }, (_, i) => { const d = addDays(t, i - 6); return { n: WDS[d.getDay()], on: has.has(dkey(d)), rest: !plan.includes(d.getDay()), td: i === 6 }; });
+  const el = document.createElement('div'); el.className = 'stk-fx'; el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="stk-c"><span class="stk-ic">${ic('fire')}</span><p class="stk-n"><b class="num">${S.streak}</b>일</p><h3>연속 기록 중!</h3><div class="stk-w">${days.map(d => `<i class="${d.on ? 'on' : d.rest ? 'rs' : ''} ${d.td ? 'td' : ''}"><small>${d.n}</small><em>${d.on ? ic('check') : d.rest ? '쉼' : ''}</em></i>`).join('')}</div><p class="tiny">${S.daily.streaked ? '오늘 기록도 채웠어요. 내일 또 만나요!' : `오늘 운동하면 ${S.streak + 1}일이 돼요`}</p></div>`;
+  const close = () => { if (!el.isConnected || el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 320); };
+  el.onclick = close; $('#phone').append(el); setTimeout(() => sfx('star'), 260); setTimeout(close, 3400);
+}
 
 /* 방 안의 입구: 문 = 운동 · 달력 = 기록 · 전화기 = 친구 */
 const SPOTS = [['door', '운동', 'dumbbell'], ['calendar', '기록', 'cal'], ['phone', '친구', 'phone']], SPOT_GO = { door: 'story', calendar: 'workout', phone: 'multi' };
@@ -19,7 +30,7 @@ function cardHtml() {
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 let fab = false, care = false, edit = false, sel = null, say = '', sayT = 0, box = 'item', seenGuest = false;
 const GUESTS = ['fox', 'penguin', 'duck', 'koala', 'deer', 'otter', 'owl', 'panda'];
-const speak = (list, t = 4) => { say = typeof list === 'string' ? list : pickOne(list); sayT = t; const b = $('#say'); if (b) { b.textContent = say; b.hidden = false; } };
+const speak = (list, t = 4) => { say = sayAs(typeof list === 'string' ? list : pickOne(list)); sayT = t; const b = $('#say'); if (b) { b.textContent = say; b.hidden = false; } };
 
 screen('home', {
   code: 'S-01', title: '홈 (3D 방)', over: true, tab: 'home', cls: 'home', hideTab: () => edit,
@@ -37,7 +48,7 @@ screen('home', {
     R.onTap = (w, a) => { if (edit) return; if (w === 'animal') { care = true; fab = false; R.react('wave', 1.4); sfx('meow'); draw(); } else if (w === 'guest') greet(); else if (w === 'door-open') sfx('pop'); else if (SPOT_GO[w]) { sfx('good'); go(SPOT_GO[w]); } else if (w === 'use') { if (USE_SAY[a]) speak(USE_SAY[a], 5); } else if (care || fab) { care = fab = false; draw(); } };
     R.onSelect = it => { sel = it; if (edit) draw(); }; R.onMoved = () => { save(); if (edit) draw(); }; R.onBlocked = () => toast('다른 물건과 겹쳐요');
     speak(p.welcome ? SAY.happy : S.full < 25 ? SAY.hungry : planDays().includes(new Date().getDay()) ? SAY.idle : SAY.rest, 6); eng.after = follow; if (S.guest) tabbar();
-    if (p.edit) { startEdit(); } if (p.welcome) setTimeout(() => toast('튜토리얼 끝! 이제 마음껏 돌아다녀요'), 500);
+    if (p.edit) { startEdit(); } if (p.welcome) setTimeout(() => toast('튜토리얼 끝! 이제 마음껏 돌아다녀요'), 500); else if (!p.edit) streakFx();
   },
   leave() { eng.after = null; if (edit) { edit = false; scenes.room.setEdit(false); save(); } const r = scenes.room; care = r.care = false; r.onTap = r.onSelect = r.onMoved = r.onBlocked = null; },
 });
@@ -99,8 +110,7 @@ screen('visit', {
   code: 'FR-05', title: '친구 방 구경', over: true, tab: 'fr', noTab: true,
   html: ({ id }) => { const f = friendOf(id) || S.friends[0]; return `<div class="hm-top"><div class="row"><button class="back" data-a="back" aria-label="뒤로">${ic('back')}</button><div class="vs-n"><b>${esc(f.name)}의 방</b><small>Lv.${f.lv} · ${ANIMAL[f.animal].name}</small></div></div></div><div id="say" class="bubble small" hidden></div><div class="vs-b"><button class="btn white" data-a="vs-hi">인사하기</button><button class="btn" data-a="duel-req" data-v="${f.id}">대결 신청</button></div>`; },
   enter({ id }) {
-    const f = V = friendOf(id) || S.friends[0], n = f.id.charCodeAt(1) + f.lv, all = ['sofa', 'desk', 'cattower', 'bed', 'shelf', 'rack', 'bag', 'treadmill'], pr = ['plant', 'gymball', 'cactus', 'campfire', 'lamp', 'flower', 'trophy']; setMood('home');
-    const items = [{ id: 'rug', x: 0, z: 1, r: 0 }, { id: all[n % 8], x: -1.5, z: -2.3, r: 0 }, { id: all[(n + 3) % 8], x: 1.2, z: -2.3, r: 0 }, { id: all[(n + 5) % 8], x: -4.1, z: -2.1, r: 0 }, { id: all[(n + 6) % 8], x: 4.3, z: -1.4, r: -.5 }, { id: pr[n % 7], x: -2.9, z: -.6, r: 0 }, { id: pr[(n + 2) % 7], x: 2.6, z: .6, r: 0 }, { id: pr[(n + 4) % 7], x: -.3, z: -2.9, r: 0 }];
+    const f = V = friendOf(id) || S.friends[0], { items } = friendRoom(f); setMood('home');
     say = `어서 와, ${S.name}!`; sayT = 6; showScene(scenes.room, { theme: f.theme, weather: MOCK.weather, night: isNight(), items, animal: f.animal, skin: f.skin, body: 0, guest: S.animal, friend: true, pose: 'wave' }); eng.after = dt => { follow(dt); if (sayT <= 0) { say = ''; sayT = 99; } }; const b = $('#say'); b.textContent = say; b.hidden = false; markDaily('d-visit'); save();
   },
   leave() { eng.after = null; },

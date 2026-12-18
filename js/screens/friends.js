@@ -1,9 +1,9 @@
 /* 하단 메뉴 「친구」: S-08 멀티플레이 · S-09 친구 관리 · S-10 주간 랭킹 · S-19 대기방 */
 import { $, $$, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast } from '../ui.js';
-import { S, friendOf, giveTitle, markGuide, save, weekRange } from '../state.js';
+import { S, MOCK, friendOf, friendRoom, giveTitle, markGuide, save, weekRange } from '../state.js';
 import { ANIMAL, BANNED, STRANGERS } from '../data.js';
 import { eng, showScene } from '../three/core.js';
-import { scenes, me } from '../scenes.js';
+import { scenes, me, isNight } from '../scenes.js';
 import { setMood, sfx } from '../audio.js';
 import { startCoop, startDuel } from './play.js';
 
@@ -23,41 +23,54 @@ on({
   'duel-pick': () => { if (!S.friends.length) { noFriend(); return; } sheet('누구와 겨룰까요?', `<div class="list">${[...S.friends].sort((a, b) => a.on - b.on).map(f => `<div class="li">${av(f)}<div class="grow"><b>${esc(f.name)}</b><span class="tiny">Lv.${f.lv} · ${ago(f.on)}</span></div><button class="btn sm ${f.on ? 'white' : ''}" data-a="duel-req" data-v="${f.id}">신청</button></div>`).join('')}</div>`); },
   'duel-req': v => { const f = friendOf(v); closeSheet(); if (f.on > 0) { toast(`${f.name}에게 알림을 보냈어요. 접속하면 대기방이 열려요`); return; } go('lobby', { kind: 'duel', ids: [v] }); },
   'coop-make': () => { if (!S.friends.length) { noFriend(); return; } go('lobby', { kind: 'coop', ids: [] }); },
-  'inv-no': v => { S.invites = S.invites.filter(i => i.id !== v); save(); draw(); toast('초대를 거절했어요'); }, 'inv-ok': v => { const i = S.invites.find(x => x.id === v); S.invites = S.invites.filter(x => x !== i); save(); go('lobby', { kind: i.kind, ids: [i.from] }); },
+  'inv-no': v => { S.invites = S.invites.filter(i => i.id !== v); save(); draw(); toast('초대를 거절했어요'); }, 'inv-ok': v => { const i = S.invites.find(x => x.id === v); S.invites = S.invites.filter(x => x !== i); save(); go('lobby', { kind: i.kind, ids: [i.from], host: i.from }); },
 });
 
 /* ---------- S-19 대기방 ---------- */
-let L = null; const CHAT = ['오늘은 안 져!', '준비됐어?', '물 한 잔 마시고 왔어', '나 요즘 스쿼트 잘해', '가자가자!', '천천히 해도 돼~'];
+let L = null; const CHAT = ['오늘은 안 져! ㅋㅋ', '준비됐어?', '물 한 잔 마시고 왔어', '나 요즘 스쿼트 잘해 ㅎㅎ', '가자가자!!', '천천히 해도 돼~', '헉, 벌써 떨려', '어제 근육통 왔어 ㅠㅠ'];
+/* 채팅 표정: 특정 낱말이나 초성을 치면 그 캐릭터의 표정이 바뀌어요 (위에서부터 먼저 맞는 것) */
+const FACES = [['love', /사랑|좋아|하트|♥|❤|최고|ㅅㄹㅎ|굿|고마워|ㄱㅅ/, 'happy'], ['cry', /ㅠ|ㅜ|흑흑|엉엉|슬퍼|힝|미안/, 'sad'], ['angry', /화나|짜증|ㅡㅡ|흥!|ㅂㄷ|아오|이익/, 'idle'], ['sleepy', /졸려|zz|ㅈㅈ|피곤|하암|쿨쿨/i, 'idle'], ['wow', /헉|헐|대박|ㄷㄷ|우와|깜짝|\?!|!!/, 'jump'], ['smile', /ㅋ|ㅎㅎ|하하|히히|헤헤|웃겨|^^/, 'happy']];
+const faceOf = t => FACES.find(f => f[1].test(t));
+const FACE_CHIP = ['ㅋㅋㅋ', 'ㅠㅠ', '헉!!', '좋아!', 'ㅡㅡ', '졸려…'];
+const express = (i, t) => { const f = faceOf(t), R = scenes.room; if (f) { R.expr(i, f[0], 3); R.emote(i, f[2], { once: true, dur: 1.3 }); } else R.emote(i, 'wave', { once: true, dur: 1.2 }); return f; };
+const hostName = () => L.host ? friendOf(L.host).name : S.name;
 const mask = t => BANNED.reduce((a, w) => a.split(w).join('*'.repeat(w.length)), t);
 screen('lobby', {
   code: 'S-19', title: '대기방', over: true, tab: 'fr', noTab: true, noHist: true, cls: 'lobby',
-  html: () => { const duel = L.kind === 'duel', P = L.ids.map(friendOf), all = P.length >= 1 && L.ready && P.every(f => L.rd[f.id]); return `<div class="lb-top"><div class="row"><button class="back" data-a="lb-out" aria-label="나가기">${ic('back')}</button><h2>대기방 · ${duel ? '대결' : '협동'}</h2></div><p class="tiny">${duel ? '1 · 2판 동작 한계 돌파, 3판 레이싱' : `같은 동작을 반복해 보스를 깨워요 · ${P.length + 1} / 4명`}</p></div>
+  html: () => { const duel = L.kind === 'duel', P = L.ids.map(friendOf), all = P.length >= 1 && L.ready && P.every(f => L.rd[f.id]); return `<div class="lb-top"><div class="row"><button class="back" data-a="lb-out" aria-label="나가기">${ic('back')}</button><h2>대기방 · ${duel ? '대결' : '협동'}</h2><span class="tag lb-host">${ic('home')}${L.host ? `${esc(hostName())}의 방` : '내 방'}</span></div><p class="tiny">${duel ? '1 · 2판 동작 한계 돌파, 3판 레이싱' : `같은 동작을 반복해 보스를 깨워요 · ${P.length + 1} / 4명`}</p></div>
     <div class="lb-names" id="lbn">${[{ name: S.name, me: 1 }, ...P].map((f, i) => `<div data-i="${i}"><b>${esc(f.name)}</b><span class="tag ${(f.me ? L.ready : L.rd[f.id]) ? '' : 'gr'}">${(f.me ? L.ready : L.rd[f.id]) ? '준비 완료' : '준비 중'}</span></div>`).join('')}${!duel && P.length < 3 ? `<button class="lb-add" data-i="${P.length + 1}" data-a="lb-inv">${ic('plus')}초대</button>` : ''}</div>
-    <div class="lb-bot"><div class="chat" id="chat" aria-live="polite">${L.chat.map(chatLine).join('')}</div><form class="row" id="cf"><input class="inp" id="ci" maxlength="60" placeholder="메시지 입력" aria-label="메시지" autocomplete="off"><button class="btn blue" aria-label="보내기">${ic('send')}</button></form><button class="btn big wide ${L.ready ? 'white' : ''}" data-a="lb-ready" ${L.cnt || !P.length ? 'disabled' : ''}>${L.cnt ? `${L.cnt}초 뒤 시작해요` : !P.length ? '친구를 먼저 초대해요' : L.ready ? '준비 취소' : '준비하기'}</button></div>`; },
-  init({ kind = 'duel', ids = [] }) { L = { kind, ids: [...ids], rd: {}, ready: false, chat: [{ sys: 1, t: '채팅은 시작하기 전까지만 할 수 있어요' }], tm: [], cnt: 0 }; },
+    <div class="lb-bot"><div class="chat" id="chat" aria-live="polite">${L.chat.map(chatLine).join('')}</div><div class="lb-fc" aria-label="표정 채팅">${FACE_CHIP.map(t => `<button data-a="lb-say" data-v="${t}">${t}</button>`).join('')}</div><form class="row" id="cf"><input class="inp" id="ci" maxlength="60" placeholder="메시지 입력" aria-label="메시지" autocomplete="off"><button class="btn blue" aria-label="보내기">${ic('send')}</button></form><button class="btn big wide ${L.ready ? 'white' : ''}" data-a="lb-ready" ${L.cnt || !P.length ? 'disabled' : ''}>${L.cnt ? `${L.cnt}초 뒤 시작해요` : !P.length ? '친구를 먼저 초대해요' : L.ready ? '준비 취소' : '준비하기'}</button></div>`; },
+  init({ kind = 'duel', ids = [], host = null }) { L = { kind, ids: [...ids], host: host && friendOf(host) ? host : null, rd: {}, ready: false, chat: [], tm: [], cnt: 0 }; L.chat.push({ sys: 1, t: `${L.host ? `${esc(hostName())}의 방` : '내 방'}에 모였어요 · 채팅은 시작 전까지만 할 수 있어요` }, { sys: 1, t: 'ㅋㅋ · ㅠㅠ · 헉 같은 말을 치면 캐릭터 표정이 바뀌어요' }); },
   enter({ ids = [] }) {
     setMood('home'); scene(); eng.after = names; names();
     ids.forEach((id, i) => botReady(id, 2200 + i * 900)); later(1300, () => ids[0] && botSay(ids[0]));
   },
-  mount() { $('#cf').onsubmit = e => { e.preventDefault(); const t = $('#ci').value.trim(); if (!t) return; L.chat.push({ me: 1, t: mask(t) }); $('#ci').value = ''; addChat(); scenes.arena.emote(0, 'wave', { once: true, dur: 1.2 }); if (L.ids.length) later(1500 + Math.random() * 900, () => botSay(L.ids[Math.floor(Math.random() * L.ids.length)], BANNED.some(w => t.includes(w)) ? '고운 말 쓰자~' : null)); }; const c = $('#chat'); c.scrollTop = 1e5; names(); },
+  mount() { $('#cf').onsubmit = e => { e.preventDefault(); const t = $('#ci').value.trim(); if (!t) return; $('#ci').value = ''; sendChat(t); }; const c = $('#chat'); c.scrollTop = 1e5; names(); },
   leave() { L.tm.forEach(clearTimeout); clearInterval(L.iv); L.tm = []; eng.after = null; },
 });
+/* 내가 보낸 말: 표정이 바뀌고, 친구가 같은 분위기로 대답해요 */
+const REPLY = { smile: ['ㅋㅋㅋㅋㅋ', '뭐야 ㅋㅋ 웃겨', 'ㅎㅎㅎ'], cry: ['울지 마 ㅠㅠ', '괜찮아, 같이 하자!', '힝 ㅠㅠ'], wow: ['헉 왜왜?', '대박!!', '뭔데 뭔데?!'], love: ['나도 좋아!', '고마워 ㅎㅎ', '최고야!'], angry: ['진정해~ ㅋㅋ', '미안 ㅠㅠ', '화내지 마~'], sleepy: ['자면 안 돼!!', '나도 졸려…', '운동하면 잠 깨 ㅋㅋ'] };
+function sendChat(t) {
+  L.chat.push({ me: 1, t: mask(t) }); addChat(); const f = express(0, t); if (f) sfx('pop');
+  if (L.ids.length) later(1300 + Math.random() * 900, () => { const r = f && REPLY[f[0]]; botSay(L.ids[Math.floor(Math.random() * L.ids.length)], BANNED.some(w => t.includes(w)) ? '고운 말 쓰자~' : r ? r[Math.floor(Math.random() * r.length)] : null); });
+}
 const chatLine = c => c.sys ? `<p class="sys">${c.t}</p>` : `<p class="${c.me ? 'me' : ''}">${c.me ? '' : `<b>${esc(c.n)}</b>`}<span>${esc(c.t)}</span></p>`;
 const addChat = () => { const c = $('#chat'); if (c) { c.innerHTML = L.chat.map(chatLine).join(''); c.scrollTop = 1e5; } };
 const later = (ms, f) => { const me_ = L; L.tm.push(setTimeout(() => { if (L === me_ && $('#view').classList.contains('lobby')) f(); }, ms)); };
-const scene = () => showScene(scenes.arena, { layout: 'lobby', theme: 'beach', big: L.kind === 'coop', players: [me(), ...L.ids.map(id => { const f = friendOf(id); return { animal: f.animal, skin: f.skin }; })], boss: null });
+/* 대기방 배경 = 방을 만든 사람의 방. 내가 만들면 내 방, 초대를 받으면 그 친구의 방이에요 */
+const scene = () => { const h = L.host ? friendRoom(friendOf(L.host)) : { theme: S.room.theme, items: S.room.items }; showScene(scenes.room, { ...me(), theme: h.theme, items: h.items, weather: MOCK.weather, night: isNight(), guest: null, friend: true, cap: L.kind === 'coop' ? 4 : 2, party: [me(), ...L.ids.map(id => { const f = friendOf(id); return { animal: f.animal, skin: f.skin }; })] }); };
 const keepDraw = () => { const v = $('#ci') ? $('#ci').value : '', f = document.activeElement === $('#ci'); draw(); $('#ci').value = v; if (f) $('#ci').focus(); };
-function botSay(id, t) { const f = friendOf(id); if (!f) return; L.chat.push({ n: f.name, t: t || CHAT[Math.floor(Math.random() * CHAT.length)] }); addChat(); sfx('step'); scenes.arena.emote(L.ids.indexOf(id) + 1, 'wave', { once: true, dur: 1.2 }); }
-function botReady(id, ms) { later(ms, () => { L.rd[id] = 1; keepDraw(); scenes.arena.emote(L.ids.indexOf(id) + 1, 'happy', { once: true, dur: 1.4 }); sfx('good'); tryStart(); }); }
-function names() { const A = scenes.arena; if (eng.cur !== A) return; $$('#lbn [data-i]').forEach(e => { const pd = A.pads[+e.dataset.i]; if (!pd) return; const v = pd.position.clone(); v.y = e.classList.contains('lb-add') ? .55 : +e.dataset.i > 1 ? 1.62 : 1.34; v.project(A.camera); e.style.transform = `translate(${((v.x * .5 + .5) * eng.w).toFixed(1)}px, ${((-v.y * .5 + .5) * eng.h).toFixed(1)}px) translate(-50%, -100%)`; }); }
+function botSay(id, t) { const f = friendOf(id); if (!f) return; L.chat.push({ n: f.name, t: t || CHAT[Math.floor(Math.random() * CHAT.length)] }); addChat(); sfx('step'); express(L.ids.indexOf(id) + 1, L.chat[L.chat.length - 1].t); }
+function botReady(id, ms) { later(ms, () => { L.rd[id] = 1; keepDraw(); scenes.room.emote(L.ids.indexOf(id) + 1, 'happy', { once: true, dur: 1.4 }); sfx('good'); tryStart(); }); }
+function names() { const A = scenes.room; if (eng.cur !== A || !A.party) return; $$('#lbn [data-i]').forEach(e => { const i = +e.dataset.i; if (i >= A.cap) return; const q = A.slotPos(i, e.classList.contains('lb-add') ? .62 : 1.24); e.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -100%)`; }); }
 function tryStart() {
   if (!L.ready || !L.ids.length || !L.ids.every(i => L.rd[i]) || L.cnt) return; L.cnt = 3; keepDraw(); sfx('count'); const me_ = L;
   L.iv = setInterval(() => { if (L !== me_ || !$('#view').classList.contains('lobby')) { clearInterval(me_.iv); return; } L.cnt--; if (L.cnt > 0) { sfx('count'); keepDraw(); return; } clearInterval(L.iv); if (L.kind === 'duel') startDuel(L.ids[0]); else startCoop(L.ids); }, 800);
 }
 on({
-  'lb-ready': () => { L.ready = !L.ready; if (L.ready) { scenes.arena.emote(0, 'happy', { once: true, dur: 1.4 }); sfx('good'); } keepDraw(); tryStart(); }, 'lb-out': () => go('multi'),
+  'lb-ready': () => { L.ready = !L.ready; if (L.ready) { scenes.room.emote(0, 'happy', { once: true, dur: 1.4 }); sfx('good'); } keepDraw(); tryStart(); }, 'lb-say': v => { if (L && !L.cnt) sendChat(v); }, 'lb-out': () => go('multi'),
   'lb-inv': () => { const on_ = S.friends.filter(f => !L.ids.includes(f.id)).sort((a, b) => a.on - b.on); sheet('친구 초대', `<div class="list">${on_.map(f => `<div class="li">${av(f)}<div class="grow"><b>${esc(f.name)}</b><span class="tiny">${ago(f.on)}</span></div><button class="btn sm ${f.on ? 'white' : ''}" data-a="lb-add" data-v="${f.id}">초대</button></div>`).join('')}</div>`); },
-  'lb-add': v => { const f = friendOf(v); if (f.on > 3) { toast(`${f.name}에게 알림을 보냈어요`); return; } closeSheet(); toast(`${f.name}에게 초대를 보냈어요`); later(1400, () => { if (L.ids.length >= 3 || L.ids.includes(v)) return; L.ids.push(v); scenes.arena.join(L.ids.length, { animal: f.animal, skin: f.skin }); scenes.arena.emote(L.ids.length, 'wave', { once: true, dur: 1.4 }); L.chat.push({ sys: 1, t: `${esc(f.name)}님이 들어왔어요` }); keepDraw(); sfx('pop'); botReady(v, 1700); }); },
+  'lb-add': v => { const f = friendOf(v); if (f.on > 3) { toast(`${f.name}에게 알림을 보냈어요`); return; } closeSheet(); toast(`${f.name}에게 초대를 보냈어요`); later(1400, () => { if (L.ids.length >= 3 || L.ids.includes(v)) return; L.ids.push(v); scenes.room.join(L.ids.length, { animal: f.animal, skin: f.skin }); scenes.room.emote(L.ids.length, 'wave', { once: true, dur: 1.4 }); L.chat.push({ sys: 1, t: `${esc(f.name)}님이 들어왔어요` }); keepDraw(); sfx('pop'); botReady(v, 1700); }); },
 });
 
 /* ---------- S-09 친구 관리 ---------- */

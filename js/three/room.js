@@ -2,6 +2,7 @@
 import { T, G, Kit, VCS, Burst, canvasTex, flatMat, damp, clamp, toScreen } from './core.js';
 import { makeActor } from './actors.js';
 import { itemMesh, FLAT, WALL } from './furniture.js';
+import { Outdoor } from './outdoor.js';
 import { ITEM, THEME } from '../data.js';
 
 const W = 5.2, BZ = -3.4, FZ = 16, H = 6.6;                 // 방 크기: x -5.2~5.2, 뒷벽 z -3.4. 옆벽과 바닥은 카메라 뒤까지 이어져서 벽 밖이 안 보여요
@@ -9,7 +10,7 @@ export const AREA = { x: 4.85, z0: -2.95, z1: 3.1 };         // 물건을 놓고
 export const DOOR = { x: 2.8, w: .58, h: 2.3 };              // 나가는 문 (뒷벽). w = 절반 너비
 const WINS = [{ x: 0, w: .95 }, { x: -3.75, w: .7 }], WY0 = 1.5, WY1 = 2.95;   // 창 두 개
 const WALL_Y = { calendar: 1.5 };                            // 벽에 거는 물건의 높이(아랫변)
-const CAM_Z = 9.05, FOV = 40, TAN = Math.tan(FOV / 2 * Math.PI / 180), PI = Math.PI;
+const PC = new T.Vector3(0, 0, 1.3), CAM_Z = 9.05, FOV = 40, TAN = Math.tan(FOV / 2 * Math.PI / 180), PI = Math.PI;
 
 /* 가구 쓰기. at = 자리 [x, 높이, z](가구 기준, 앞 = +z) · face = 보는 방향(0 = 가구 앞) · from = 다가서는 자리 후보
    hip = 엉덩이를 그 높이에 맞춰 앉아요 · edge = z가 앉는 판의 앞 끝이에요 · near = 올라타지 않고 옆에 서서 해요 */
@@ -34,21 +35,6 @@ const USE = {
 };
 export const canUse = id => !!USE[id];
 
-function outside(theme, weather, night) { // 창밖 그림
-  return canvasTex(512, 384, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, 0, h), dark = night || theme === 'night', gray = weather !== 'clear';
-    const c = dark ? ['#141a44', '#3c3f86', '#8a76b8'] : gray ? ['#8ba3b8', '#b4c6d3', '#d9e4ea'] : ['#4aa6ee', '#9ed8f8', '#f3f8e4']; c.forEach((q, i) => g.addColorStop(i / 2, q)); x.fillStyle = g; x.fillRect(0, 0, w, h);
-    const r = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
-    if (dark) { x.fillStyle = '#fff'; for (let i = 0; i < 60; i++) { x.globalAlpha = .4 + r() * .6; x.beginPath(); x.arc(r() * w, r() * h * .6, 1 + r() * 2, 0, 7); x.fill(); } x.globalAlpha = 1; x.fillStyle = '#ffefb8'; x.beginPath(); x.arc(400, 80, 34, 0, 7); x.fill(); x.fillStyle = '#1d2350'; x.beginPath(); x.arc(386, 72, 30, 0, 7); x.fill(); }
-    else if (!gray) { const s = x.createRadialGradient(420, 70, 8, 420, 70, 110); s.addColorStop(0, 'rgba(255,250,214,1)'); s.addColorStop(.3, 'rgba(255,240,170,.75)'); s.addColorStop(1, 'rgba(255,240,170,0)'); x.fillStyle = s; x.fillRect(250, 0, 262, 240); }
-    const puff = (cx, cy, s, col) => { x.fillStyle = col; for (const [a, b, q] of [[-1, .2, .6], [-.4, -.2, .85], [.35, -.1, .75], [1, .2, .5]]) { x.beginPath(); x.ellipse(cx + a * 42 * s, cy + b * 24 * s, 40 * q * s, 25 * q * s, 0, 0, 7); x.fill(); } };
-    const cc = dark ? 'rgba(120,118,178,.55)' : gray ? 'rgba(112,130,148,.75)' : 'rgba(255,255,255,.95)'; puff(110, 86, 1.1, cc); puff(290, 60, .8, cc); if (gray) { puff(420, 96, 1.2, cc); puff(200, 130, 1.2, cc); }
-    const hill = (y, a, col, f = 1) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, h); for (let i = 0; i <= w; i += 8) x.lineTo(i, y + Math.sin(i / 70 * f + a) * 18 + Math.sin(i / 31 + a) * 6); x.lineTo(w, h); x.fill(); };
-    if (theme === 'beach') { x.fillStyle = dark ? '#2a4a7a' : '#2fb0cc'; x.fillRect(0, 226, w, 158); x.fillStyle = 'rgba(255,255,255,.6)'; for (let i = 0; i < 24; i++) x.fillRect(r() * w, 236 + r() * 90, 16 + r() * 26, 3); hill(338, 2, dark ? '#7a6a86' : '#f3dca6', .7); }
-    else if (theme === 'city') { for (let i = 0; i < 14; i++) { const bh = 70 + r() * 130, bx = i * 40 - 10; x.fillStyle = dark ? ['#2b3163', '#343b74'][i % 2] : ['#8fb4c9', '#a4c6d6', '#7fa6bf'][i % 3]; x.fillRect(bx, 330 - bh, 36, bh + 60); x.fillStyle = dark ? '#ffe08a' : 'rgba(255,255,255,.55)'; for (let a = 0; a < 5; a++) for (let b = 0; b < 2; b++) if (r() > .35) x.fillRect(bx + 7 + b * 14, 342 - bh + a * 24, 8, 12); } hill(336, 1, dark ? '#2c5a4e' : '#7fc46a'); }
-    else { hill(262, 1, dark ? '#2d4a68' : '#8cc7a4'); hill(296, 3, dark ? '#25503f' : '#72bb5c', 1.3); x.fillStyle = dark ? '#1b3f33' : '#4f9a45'; for (let i = 0; i < 16; i++) { const a = r() * w, b = 300 + r() * 40, s = 14 + r() * 16; x.beginPath(); x.moveTo(a, b - s * 2.1); x.lineTo(a + s, b + s * .4); x.lineTo(a - s, b + s * .4); x.fill(); } hill(350, 5, dark ? '#1f4a38' : '#9bd65f', .8); }
-  });
-}
 const flagTex = () => canvasTex(256, 160, (x, w, h) => { x.fillStyle = '#e2652c'; x.fillRect(0, 0, w, h); x.fillStyle = '#c9521f'; x.fillRect(0, h - 22, w, 22); x.fillStyle = '#fff6ec'; x.font = '700 46px Jua, sans-serif'; x.textAlign = 'center'; x.fillText('TWINFIT', w / 2, 76); x.font = '700 24px Jua, sans-serif'; x.fillText('오늘도 한 판!', w / 2, 112); });
 const zzTex = () => canvasTex(160, 128, (x) => { x.fillStyle = '#fff'; x.strokeStyle = '#5b78c9'; x.lineWidth = 7; x.lineJoin = 'round'; x.textAlign = 'center'; for (const [s, a, b] of [[40, 46, 108], [58, 92, 78], [78, 122, 60]]) { x.font = `700 ${s}px Jua, sans-serif`; x.strokeText('z', a, b); x.fillText('z', a, b); } });
 
@@ -56,7 +42,8 @@ export class RoomScene {
   constructor() {
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(FOV, .5, .1, 80); this.scene.background = new T.Color(0x3a2a22); this.burst = new Burst(this.scene, 60);
     this.h = new T.HemisphereLight(0xfff4e4, 0xb98a62, 1.55); this.d = new T.DirectionalLight(0xfff0d2, 2.2); this.d.position.set(3.2, 6.4, 5.4); this.d.castShadow = true; this.d.shadow.mapSize.set(2048, 2048); this.d.shadow.normalBias = .03; this.d.shadow.bias = -.0006; Object.assign(this.d.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: .5, far: 26 }); this.p = new T.PointLight(0xffc98a, 0, 6, 1.6); this.p.position.set(-1.6, 1.5, -.4); this.scene.add(this.h, this.d, this.p);
-    this.shell = new T.Group(); this.scene.add(this.shell); this.items = []; this.ray = new T.Raycaster(); this.floor = new T.Plane(new T.Vector3(0, 1, 0), 0); this.back = new T.Plane(new T.Vector3(0, 0, 1), -BZ); this.actor = null; this.guest = null; this.edit = false; this.sel = null;
+    this.shell = new T.Group(); this.scene.add(this.shell); this.out = new Outdoor(BZ); this.scene.add(this.out.g);   // 창밖 풍경(진짜 3D)
+     this.items = []; this.ray = new T.Raycaster(); this.floor = new T.Plane(new T.Vector3(0, 1, 0), 0); this.back = new T.Plane(new T.Vector3(0, 0, 1), -BZ); this.actor = null; this.guest = null; this.edit = false; this.sel = null;
     this.cx = 0; this.cz = CAM_Z; this.look = 0; this.lookT = 0; this.panX = 0; this.lim = 3; this.doorA = 0; this.doorT = 0; this.seat = null; this.tw = null;
     this.ring = new T.Mesh(new T.RingGeometry(.2, .26, 30), flatMat(0xffffff, { transparent: true, opacity: 0, depthWrite: false })); this.ring.rotation.x = -PI / 2; this.ring.position.y = .03; this.scene.add(this.ring);
     this.plate = new T.Mesh(G.plane(), new T.MeshBasicMaterial({ color: 0x57d9a3, transparent: true, opacity: .45, depthWrite: false })); this.plate.rotation.x = -PI / 2; this.plate.position.y = .016; this.plate.visible = false; this.scene.add(this.plate);
@@ -98,8 +85,7 @@ export class RoomScene {
     for (const [x, y, c] of [[-2.35, 2.25, 0x7fd0b8], [4.75, 1.95, 0xffc93d]]) k.add(R(.42, .52, .05, .02), 0xfff6e8, { p: [x, y, BZ + .03] }).add(R(.32, .42, .02, .01), c, { p: [x, y, BZ + .06] }).add(G.sph(10, 8), 0xfff2dd, { p: [x, y - .05, BZ + .07], s: [.1, .09, .012] });
     const own = (m, r) => { m.userData.own = 1; m.receiveShadow = !!r; this.shell.add(m); return m; };
     own(new T.Mesh(f.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .62 })), 1); own(new T.Mesh(k.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 })), 1);
-    const tex = outside(th.out === 'night' ? 'forest' : th.out, weather, this.night);
-    for (const { x: X, w: wx } of WINS) { const out = own(new T.Mesh(new T.PlaneGeometry(wx * 2 + 1.1, 2.3), new T.MeshBasicMaterial({ map: tex, toneMapped: false }))); out.position.set(X, wc, BZ - .5); }
+    this.out.build(th.out, weather, this.night);
     /* 문짝 (왼쪽 경첩을 축으로 열려요) · 문밖 빛 */
     const dc = { wood: 0x3f9f8a, mint: 0xe2714a, sea: 0xf3b23c, night: 0xff8fa8 }[theme], dk = new Kit();
     dk.add(R(dw * 2, dh, .07, .03), dc, { p: [dw, dh / 2, 0] }).add(R(dw * 2 - .24, dh * .34, .03, .02), dc, { p: [dw, dh * .25, .032], top: 0xffffff }).add(G.cyl(.22, .22, .03, 26), 0xcdeeff, { p: [dw, dh * .72, .034], r: [PI / 2, 0, 0], top: 0xcdeeff }).add(G.tor(.22, .03, 6.283, 26), th.trim, { p: [dw, dh * .72, .05] }).add(R(.03, .4, .012, .005), th.trim, { p: [dw, dh * .72, .05] }).add(R(.4, .03, .012, .005), th.trim, { p: [dw, dh * .72, .05] }).add(G.sph(12, 8), 0xffc93d, { p: [dw * 2 - .13, dh * .46, .075], s: .055, top: 0xffe58a });
@@ -113,9 +99,20 @@ export class RoomScene {
   /* o: {theme, weather, night, items, animal, skin, body, guest, friend, pose} */
   enter(o) {
     this.o = o; this.seat = null; this.tw = null; this.bump.visible = this.zz.visible = false; this.build(o.theme, o.weather || 'clear', !!o.night); this.setItems(o.items || []); if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body); this.scale(this.actor, .98); this.actor.root.position.set(.1, 0, .7); this.scene.add(this.actor.root);
-    this.ai = { mode: 'idle', t: 1.5, tx: 0, tz: 0, stuck: 0 }; this.ry = 0; this.setGuest(o.guest); this.setEdit(false); this.bowl.visible = false; this.cx = this.panX = .1; this.cz = CAM_Z; this.look = 0; this.doorA = this.doorT = 0; if (this.door) this.door.rotation.y = 0; if (o.pose) { this.actor.play(o.pose); this.ai.t = 3; }
+    this.ai = { mode: 'idle', t: 1.5, tx: 0, tz: 0, stuck: 0 }; this.ry = 0; this.setGuest(o.guest); this.setEdit(false); this.bowl.visible = false; this.cx = this.panX = .1; this.cz = CAM_Z; this.look = 0; this.doorA = this.doorT = 0; if (this.door) this.door.rotation.y = 0; if (o.pose) { this.actor.play(o.pose); this.ai.t = 3; } this.setParty(o.party, o.cap);
   }
   scale(a, s) { a.root.scale.multiplyScalar(s); }
+  /* 대기방: 방 주인의 방 안에 참가자를 세워요 (0번 = 나, cap = 자리 수 2 또는 4) */
+  setParty(list, cap = 2) { (this.party || []).slice(1).forEach(a => a && a.dispose()); this.party = null; this.cap = cap; this.slots = null; if (!list) return; this.leave(true); this.party = [this.actor]; this.place(0); this.actor.play('idle'); for (let i = 1; i < list.length; i++) this.join(i, list[i]); }
+  slot(i) {
+    if (!this.slots) this.slots = (this.cap > 2 ? [[-.56, 1.85], [.56, 1.85], [-1.22, .7], [1.22, .7]] : [[-.7, 1.3], [.7, 1.3]]).map(([x, z]) => { for (const d of [0, .4, -.4, .8, -.8, 1.2]) if (this.open(x, z + d)) return [x, Math.min(z + d, AREA.z1)]; return [x, z]; });
+    return this.slots[i] || this.slots[0];
+  }
+  place(i) { const [x, z] = this.slot(i), a = this.party[i]; a.root.position.set(x, 0, z); a.root.rotation.y = -x * .16; }
+  join(i, d) { if (!this.party || i >= this.cap) return; if (this.party[i]) this.party[i].dispose(); const a = makeActor(d.animal, d.skin, d.body || 0); this.scale(a, .98); this.scene.add(a.root); this.party[i] = a; this.place(i); a.play('idle'); const p = a.root.position; this.burst.emit(new T.Vector3(p.x, .5, p.z), { n: 14, colors: [0xffffff, 0xffe066, 0xbfe6ff], speed: 1.6, up: 1.6, size: .1, life: .7, grav: 2 }); }
+  emote(i, name, o) { const a = this.party && this.party[i]; if (a) a.play(name, o); }
+  expr(i, kind, dur) { const a = this.party && this.party[i]; if (a) a.face(kind, dur); }
+  slotPos(i, y = 1.2) { const [x, z] = this.slot(i); return toScreen(new T.Vector3(x, y, z), this.camera); }
   setGuest(id) { if (this.guest) { this.guest.dispose(); this.guest = null; } if (id) { this.guest = makeActor(id); this.scale(this.guest, .9); this.guest.root.position.set(-1.1, 0, 1.5); this.guest.root.rotation.y = .5; this.guest.play('wave'); this.scene.add(this.guest.root); } }
   setItems(list) { this.items.forEach(i => i.m.removeFromParent()); this.items = list.map(d => this.mk(d)); this.lampOn(); }
   mk(d) { const m = itemMesh(d.id), wall = WALL.has(d.id); m.position.set(d.x, wall ? WALL_Y[d.id] || 1.5 : FLAT.has(d.id) ? .002 : 0, wall ? BZ + .012 : d.z); m.rotation.y = wall ? 0 : d.r || 0; this.scene.add(m); return { d, m }; }
@@ -224,17 +221,17 @@ export class RoomScene {
   headPos(cam = this.camera) { const s = this.seat, p = this.actor.root.position.clone(); if (s && s.u.lie && !this.tw) { const [x, z] = this.at(s.it, 0, -.45); p.set(x, 1.25, z); } else p.y += 1.22; return toScreen(p, cam); }
   guestPos() { if (!this.guest) return null; const p = this.guest.root.position.clone(); p.y = 1.2; return toScreen(p, this.camera); }
   update(dt, t) {
-    if (!this.edit) this.live(dt); else this.actor.play('idle'); this.actor.update(dt); if (this.guest) this.guest.update(dt); this.burst.update(dt);
+    if (this.party) { for (let i = 1; i < this.party.length; i++) this.party[i] && this.party[i].update(dt); } else if (!this.edit) this.live(dt); else this.actor.play('idle'); this.actor.update(dt); if (this.guest) this.guest.update(dt); this.burst.update(dt); this.out.update(dt, t);
     if (this.ringT > 0) { this.ringT -= dt * 1.6; this.ring.material.opacity = Math.max(0, this.ringT); this.ring.scale.setScalar(1 + (1 - this.ringT) * .9); } else this.ring.material.opacity = 0;
     if (this.drops.visible) { const rain = this.weather === 'rain'; this.dp.forEach((q, i) => { const [x0, x1, y0, y1] = this.wbox[i % this.wbox.length]; q[1] -= dt * (rain ? 1.9 : .28) * q[2]; if (q[1] < 0) { q[1] = 1; q[0] = Math.random(); } this.o3.position.set(x0 + (x1 - x0) * q[0] + (rain ? 0 : Math.sin(t + i) * .03), y0 + (y1 - y0) * q[1], BZ - .12); this.o3.scale.set(rain ? .009 : .034, rain ? .13 : .034, 1); this.o3.updateMatrix(); this.drops.setMatrixAt(i, this.o3.matrix); }); this.drops.instanceMatrix.needsUpdate = true; }
     if (this.door) { this.doorA = damp(this.doorA, this.doorT, 8, dt); this.door.rotation.y = -this.doorA * 1.3; }
     /* 카메라: 동물을 가운데에 두고 따라가요. 벽 밖이 보이지 않게 옆으로는 방 안에서만 움직여요 */
-    const c = this.camera, e = this.ed = damp(this.ed || 0, this.edit ? 1 : 0, 5, dt), n = this.nr = damp(this.nr || 0, this.care && !this.edit ? 1 : 0, 5, dt), ar = this.actor.root.position;
+    const c = this.camera, e = this.ed = damp(this.ed || 0, this.edit ? 1 : 0, 5, dt), n = this.nr = damp(this.nr || 0, this.care && !this.edit ? 1 : 0, 5, dt), pm = this.party ? 1 : 0, ar = pm ? PC : this.actor.root.position;
     this.cz = damp(this.cz, this.edit ? CAM_Z + .5 : CAM_Z + (clamp(ar.z, AREA.z0, AREA.z1 + .5) - .4) * .45, 3, dt); const cz = this.cz - e * .2 - n * 1.6;
     this.lim = Math.max(0, W - (cz - BZ) * TAN * c.aspect * .66);
     if (this.edit && this.grab && this.pt) { const u = this.pt.x / this.pt.w; if (u < .12 || u > .88) { this.panX = clamp(this.panX + (u < .5 ? -1 : 1) * dt * 2.6, -this.lim, this.lim); this.drag(); } }
     if (!this.pt && (this.lookT -= dt) <= 0) this.look = damp(this.look, 0, 3.5, dt);
     const tx = this.edit ? clamp(this.panX, -this.lim, this.lim) : clamp(clamp(ar.x, -this.lim, this.lim) + this.look, -this.lim, this.lim); this.cx = damp(this.cx, tx, this.edit || this.pt ? 12 : 3.4, dt);
-    c.position.set(this.cx, 3.55 + e * 2.3 + Math.sin(t * .4) * .03, cz); c.lookAt(this.cx, 1.12 - e * 1.75 - n * (1.8 + Math.max(0, ar.z) * .35), cz - 10.05 + e * 1.1);
+    c.position.set(this.cx, 3.55 + e * 2.3 + Math.sin(t * .4) * .03, cz); c.lookAt(this.cx, 1.12 - e * 1.75 - n * (1.8 + Math.max(0, ar.z) * .35) - pm * 2, cz - 10.05 + e * 1.1);   // 대기방에서는 아래 채팅 칸에 가리지 않게 조금 내려다봐요
   }
 }

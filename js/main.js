@@ -2,7 +2,8 @@
 import { $, SC, back, clearHist, cur_, draw, go, ic, initEvents, modal, on, onGo, sheet, closeSheet, sw, tabbar, toast } from './ui.js';
 import { S, MOCK, load, save, settlePending, startDemo, wipe } from './state.js';
 import { eng, initEngine } from './three/core.js';
-import { loadCat } from './three/actors.js';
+import { loadCat, loadToys, TOYS } from './three/actors.js';
+import { forgetThumbs } from './three/thumbs.js';
 import { scenes, isNight } from './scenes.js';
 import { unlock } from './audio.js';
 import './screens/start.js';
@@ -42,6 +43,8 @@ async function boot() {
   addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (playKey(e, true)) return; if (e.key === 'Escape') { if ($('#modal').classList.contains('on')) { const x = $('#modal [data-x]'); if (x) x.click(); } else closeSheet(); } }); addEventListener('keyup', e => playKey(e, false));
   b.style.width = '40%'; const ok = initEngine($('#gl')); if (!ok) { $('#boot p').textContent = '이 브라우저에서는 3D 화면을 열 수 없어요. 크롬이나 엣지 최신 버전으로 열어 주세요.'; return; }
   try { await Promise.race([loadCat(), new Promise((_, n) => setTimeout(() => n(new Error('시간 초과')), 30000))]); } catch (e) { console.error(e); $('#boot p').innerHTML = '3D 파일을 불러오지 못했어요.<br>인터넷을 확인하고 새로고침해 주세요.'; return; }
+  /* 다른 동물 모델은 뒤에서 받아요. 6초 안에 오면 기다렸다 시작하고, 늦으면 먼저 시작해요(그때까지는 도형 모델) */
+  b.style.width = '65%'; await Promise.race([loadToys().then(() => forgetThumbs(k => /^[ab]:/.test(k) && k.split(':')[1] !== 'cat' && !!TOYS[k.split(':')[1]])), new Promise(r => setTimeout(r, 6000))]);
   b.style.width = '85%'; if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load('20px Jua', '트윈핏'), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
   const had = load(), h = location.hash.slice(1); go(had && SC[h] && !SC[h].noHist && !['visit'].includes(h) ? h : had ? 'home' : 'title'); b.style.width = '100%'; setTimeout(() => $('#boot').classList.add('off'), 180); setTimeout(() => $('#boot').remove(), 700);
 }

@@ -59,7 +59,7 @@ export class ArenaScene {
 }
 
 /* ---------- 보여 주기 장면: 가입 · 캐릭터 · 뽑기 · 결과 ---------- */
-const BG = { night: [0x070a24, 0x1a1f5c, 0x4c3f92], cream: [0xffe3bd, 0xfff3e0, 0xf6cf9e], mint: [0x8fdcc0, 0xdff6ea, 0xa8dcc0], dream: [0x4a3f9e, 0x9d86e8, 0xf3b7d8], gold: [0xff9d3c, 0xffdf8a, 0xffc25a], blue: [0x4f9dea, 0xc7e8fb, 0x9bd0f2] };
+const BG = { sky: [0x3f9be8, 0xbfe6ff, 0x9bdc7c], gym: [0x241f4e, 0x574796, 0xc9788f], night: [0x070a24, 0x1a1f5c, 0x4c3f92], cream: [0xffe3bd, 0xfff3e0, 0xf6cf9e], mint: [0x8fdcc0, 0xdff6ea, 0xa8dcc0], dream: [0x4a3f9e, 0x9d86e8, 0xf3b7d8], gold: [0xff9d3c, 0xffdf8a, 0xffc25a], blue: [0x4f9dea, 0xc7e8fb, 0x9bd0f2] };
 const TIER_HEX = [0xdff6ea, 0x5aa9ff, 0xb07bff, 0xffc93d], P = new T.Vector3();   // 별똥별 색: 노멀 · 레어 · 에픽 · 전설
 export class ShowScene {
   constructor() {
@@ -67,6 +67,15 @@ export class ShowScene {
     this.h = new T.HemisphereLight(0xffffff, 0xc9a98a, 1.7); this.d = new T.DirectionalLight(0xfff2dc, 2.6); this.d.position.set(2.5, 5, 4); this.d.castShadow = true; this.d.shadow.mapSize.set(1024, 1024); Object.assign(this.d.shadow.camera, { left: -2.4, right: 2.4, top: 2.4, bottom: -2.4, near: .5, far: 14 }); this.d.shadow.normalBias = .02; this.rim = new T.DirectionalLight(0xbfd6ff, 1.2); this.rim.position.set(-3, 3, -4); this.scene.add(this.h, this.d, this.rim);
     this.bg = new T.Mesh(new T.SphereGeometry(60, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() }, c: { value: new T.Color() } }, vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'uniform vec3 a,b,c; varying vec3 v;\nvoid main(){ float h = v.y*2.4; vec3 k = h > 0. ? mix(b,a,smoothstep(0.,1.,h)) : mix(b,c,smoothstep(0.,1.,-h)); gl_FragColor = vec4(k,1.);\n#include <colorspace_fragment>\n}' })); this.scene.add(this.bg);
     this.ped = new T.Group(); this.ped.add(mesh(G.cyl(.78, .86, .16, 40), clay(0xfff4e2), { p: [0, -.08, 0], cast: false, recv: true }), mesh(G.cyl(.92, 1.0, .12, 40), clay(0xe2652c), { p: [0, -.2, 0], cast: false, recv: true }), mesh(G.cyl(6, 6, .02, 40), clay(0xffffff, { transparent: true, opacity: .18 }), { p: [0, -.27, 0], cast: false, recv: true })); this.scene.add(this.ped);
+    /* 도전 탭 무대: 달리기 트랙(바닥 무늬가 흘러서 달리는 것처럼 보여요) · 훈련 매트 */
+    { const k = new Kit(); k.add(G.box(), 0x6fc060, { p: [0, -.06, -16], s: [30, .1, 48], top: 0x9bdc7c }); k.add(G.box(), 0xd9603a, { p: [0, -.03, -16], s: [3.2, .06, 48], top: 0xee7b4c }); for (const x of [-1.55, -.52, .52, 1.55]) k.add(G.box(), 0xfff4e2, { p: [x, 0, -16], s: [.055, .012, 48], top: 0xfff4e2 });
+      for (const x of [-2.15, 2.15]) k.add(G.cyl(.11, .13, 3.2, 10), 0xff8a4c, { p: [x, 1.6, -19], top: 0xffb27a }); k.add(G.box(), 0xffe9c9, { p: [0, 3.05, -19], s: [4.7, .62, .24], top: 0xffffff });
+      this.track = new T.Group(); this.track.add(k.mesh(VC, false, true));
+      const d = new Kit(); for (let i = -1; i < 12; i++) { const z = -i * 3; for (const x of [-1.04, 0, 1.04]) d.add(G.box(), 0xffd9b8, { p: [x, 0, z], s: [.5, .014, .15], top: 0xffe6cf }); for (const s of [-1, 1]) { d.add(G.cone(8), 0xff8a4c, { p: [s * 2.1, .1, z - 1.5], s: [.13, .3, .13], top: 0xffc79a }); d.add(G.ico(1), 0x3e9a4a, { p: [s * (3.6 + (i % 3) * .7), .3, z - .6], s: [.5, .55, .5], top: 0x7fd06a, flat: true }); } }
+      this.dash = d.mesh(VC, false, false); this.track.add(this.dash); this.track.visible = false; this.scene.add(this.track);
+      const m = new Kit(); m.add(G.cyl(6, 6, .02, 40), 0x2a2452, { p: [0, -.16, 0], top: 0x3a3270 }); m.add(G.cyl(1.55, 1.62, .15, 44), 0x3d4a8c, { p: [0, -.08, 0], top: 0x5666c2 }); m.add(G.cyl(1.22, 1.22, .02, 44), 0x6f80e0, { p: [0, -.008, 0], top: 0x8a9af0 });
+      for (const s of [-1, 1]) { m.push([s * 1.18, .14, -.72]); m.add(G.cyl(.045, .045, .56, 8), 0xdfe3ee, { r: [0, 0, Math.PI / 2] }); for (const e of [-1, 1]) m.add(G.cyl(.15, .15, .1, 14), 0xff6b5a, { p: [e * .27, 0, 0], r: [0, 0, Math.PI / 2], top: 0xff8a7a }); m.pop(); }
+      this.gym = new T.Group(); this.gym.add(m.mesh(VC, false, true)); this.pulse = new T.Mesh(new T.RingGeometry(1.28, 1.42, 56), new T.MeshBasicMaterial({ color: 0xffd65c, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })); this.pulse.rotation.x = -Math.PI / 2; this.pulse.position.y = .012; this.gym.add(this.pulse); this.gym.visible = false; this.scene.add(this.gym); }
     const k = new Kit(), r = rnd(6); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, d = 2.6 + r() * 2.4; k.add(G.ico(i % 2), [0xffffff, 0xffe07a, 0xffc2d4, 0xbfe6ff][i % 4], { p: [Math.cos(a) * d, r() * 4 - .8, -1.6 - Math.abs(Math.sin(a)) * d], s: .05 + r() * .09, flat: true }); } this.stars = new T.Mesh(k.geo(), new T.MeshBasicMaterial({ vertexColors: true })); this.scene.add(this.stars);
     this.halo = glow(0xfff1c4, 5, .5); this.halo.position.set(0, .7, -1.6); this.scene.add(this.halo); this.actor = null; this.spin = 0; this.sx = 0; this.zm = 1; this.onBeat = null;
     /* 뽑기 연출 도구: 별똥별 10개 · 퍼지는 고리 · 빛기둥 · 빛살 · 화면 번쩍 */
@@ -78,9 +87,23 @@ export class ShowScene {
     this.scene.add(this.camera); this.flash = new T.Mesh(G.plane(), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })); this.flash.scale.set(6, 6, 1); this.flash.position.z = -1; this.flash.renderOrder = 99; this.flash.frustumCulled = false; this.camera.add(this.flash);
   }
   setBg(id) { const b = BG[id] || BG.cream, u = this.bg.material.uniforms; u.a.value.set(b[0]); u.b.value.set(b[1]); u.c.value.set(b[2]); }
-  put(o) { if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body || 0); this.scene.add(this.actor.root); this.actor.root.rotation.y = this.spin = o.ry ?? .2; this.actor.play(o.pose || 'idle'); this.key = o.animal + o.skin; }
+  put(o) { if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body || 0); this.scene.add(this.actor.root); this.actor.root.rotation.y = this.spin = o.ry ?? .2; this.actor.play(o.pose || 'idle'); this.key = o.animal + o.skin; this.fall = null; if (this.dz) this.dz.visible = false; this.ct = 0; this.ci = 0; }
   /* o: {animal, skin, body, pose, bg, view:[높이 비율, 거리], ped, slide} view = 캐릭터가 화면 어디쯤 오는지 · slide = 옆에서 미끄러져 들어와요(-1 왼쪽 · 1 오른쪽) */
-  enter(o) { this.o = o; this.endGacha(); this.setBg(o.bg); this.mode = o.mode || 'show'; this.gt = 0; this.drag = 0; this.ped.visible = o.ped !== false; this.put(o); this.sx = (o.slide || 0) * 2.4; this.actor.root.position.x = this.sx; if (o.mode === 'gacha') this.actor.root.visible = !o.hide; }
+  enter(o) { this.o = o; this.endGacha(); this.setBg(o.bg); this.mode = o.mode || 'show'; this.gt = 0; this.drag = 0; this.stage = o.stage || null; this.track.visible = this.stage === 'race'; this.gym.visible = this.stage === 'limit'; this.ped.visible = !this.stage && o.ped !== false; this.stars.visible = !this.stage; this.halo.visible = this.stage !== 'race'; this.put(o); this.hop = o.slide ? 0 : null; this.sx = (o.slide || 0) * 2.4; this.actor.root.position.x = this.sx; if (o.mode === 'gacha') this.actor.root.visible = !o.hide; }
+  /* 너무 빨리 넘기면 어지러워서 넘어져요: 꽈당 → 머리 위에서 별이 뱅글뱅글 → 털고 일어나기 */
+  tumble() {
+    if (!this.actor || this.gm) return;
+    if (!this.dz) { this.dz = new T.Group(); for (let i = 0; i < 3; i++) { const s = mesh(G.sph(6, 4), flatMat(i === 1 ? 0xffffff : 0xffc21a), { p: [Math.cos(i * 2.094) * .3, i * .05, Math.sin(i * 2.094) * .3], s: i === 1 ? .045 : .062, cast: false }); this.dz.add(s); } this.scene.add(this.dz); }
+    this.fall = { t: 0, dir: Math.random() < .5 ? -1 : 1, hit: false }; this.hop = null; this.actor.play('sad');
+  }
+  fallTick(dt) {
+    const f = this.fall, r = this.actor.root; f.t += dt;
+    const a = f.t < .34 ? (f.t / .34) ** 2 : f.t < 1.9 ? 1 + Math.sin((f.t - .34) * 24) * .035 * Math.max(0, 1 - (f.t - .34) * 2.2) : Math.max(0, 1 - (f.t - 1.9) / .42);
+    r.rotation.z = f.dir * a * 1.4; r.position.y = a * .2 + (f.t < .34 ? Math.sin(a * Math.PI) * .1 : 0);
+    if (!f.hit && f.t >= .34) { f.hit = true; this.burst.emit(P.set(-f.dir * .5, .08, .25), { n: 14, colors: [0xffffff, 0xfff0c8, 0xffe066], speed: 1.6, up: 1.5, size: .1, life: .6, grav: 2.5 }); if (this.onBeat) this.onBeat('fall', 0); }
+    const ry = r.rotation.y, on = f.t > .34 && f.t < 1.95; this.dz.visible = on; if (on) { this.dz.position.set(-f.dir * .88 * Math.cos(ry), .62, f.dir * .88 * Math.sin(ry) + .1); this.dz.rotation.y += dt * 7; }
+    if (f.t >= 2.32) { this.fall = null; r.rotation.z = 0; r.position.y = 0; this.dz.visible = false; this.actor.play('happy', { once: true, dur: .9 }); this.ct = 0; }
+  }
   swap(o) { this.put({ ...this.o, ...o }); this.actor.play('happy', { once: true, dur: 1 }); }
   /* 뽑기 연출: 밤하늘에서 별똥별이 받침대로 떨어지고, 닿으면 동물이 나와요.
      tiers = 뽑은 것들의 희귀도(0 노멀 · 1 레어 · 2 에픽 · 3 전설). 1개면 별 하나, 10개면 별 소나기가 먼저 내려요.
@@ -132,7 +155,13 @@ export class ShowScene {
   update(dt, t) {
     const o = this.o || {}, c = this.camera, v = o.view || [.5, 5], m = this.gm;
     if (m) this.gachaTick(dt); else this.halo.scale.setScalar(5 + Math.sin(t * 1.4) * .3);
-    if (this.actor) { this.spin += this.drag; this.drag *= .88; this.sx = damp(this.sx, 0, 11, dt); this.actor.root.position.x = this.sx; this.actor.root.rotation.y = this.spin + (o.auto ? Math.sin(t * .6) * .35 : 0) - this.sx * .5; this.actor.update(dt); }
+    if (this.stage === 'race') { this.dash.position.z = (t * 5.4) % 3; if (Math.random() < dt * 10) this.burst.emit(P.set((Math.random() - .5) * .3, .06, -.2), { n: 1, colors: [0xfff4e2, 0xffd9b8], speed: .5, up: .7, size: .07, life: .5, grav: 1.5 }); }
+    else if (this.stage === 'limit') { const q = (t * .85) % 1; this.pulse.scale.setScalar(1 + q * .55); this.pulse.material.opacity = (1 - q) * .5; }
+    if (this.actor) { this.spin += this.drag; this.drag *= .88; this.sx = damp(this.sx, 0, 11, dt); this.actor.root.position.x = this.sx; this.actor.root.rotation.y = this.spin + (o.auto ? Math.sin(t * .6) * .35 : 0) - this.sx * .5;
+      if (this.fall) this.fallTick(dt);
+      else if (this.hop != null) { this.hop += dt; const k = this.hop / .46; if (k >= 1) { this.hop = null; this.actor.root.position.y = 0; this.burst.emit(P.set(0, .05, .2), { n: 8, colors: [0xffffff, 0xfff0c8], speed: 1.1, up: .9, size: .08, life: .45, grav: 2 }); } else this.actor.root.position.y = Math.sin(k * Math.PI) * .34; }   // 넘어올 때 폴짝 뛰어 들어와요
+      else if (o.cycle && !m && this.mode === 'show') { this.ct += dt; if (this.ct > 2.6) { this.ct = 0; this.ci = (this.ci + 1) % o.cycle.length; this.actor.play(o.cycle[this.ci]); } }   // 뽑기마다 정해진 동작을 차례로 보여 줘요
+      this.actor.update(dt); }
     this.stars.rotation.y = Math.sin(t * .2) * .1; this.stars.position.y = Math.sin(t * .7) * .06; this.burst.update(dt); this.fx.update(dt);
     const g = this.gm, sh = g ? g.shake : 0; this.zm = damp(this.zm, g && g.landed && g.best === 3 ? .86 : g && !g.landed && !g.many ? 1.12 : 1, 3, dt);
     const dist = v[1] * this.zm, H = 2 * Math.tan(c.fov * Math.PI / 360) * dist, off = (v[0] - .5) * H; c.position.set(Math.sin(t * .3) * .12 + (Math.random() - .5) * sh, .75 + off + .25 + (Math.random() - .5) * sh, dist); c.lookAt(0, .5 + off, 0);

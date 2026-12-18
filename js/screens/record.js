@@ -1,8 +1,8 @@
 /* 하단 메뉴 「기록」: 달력(S-06)에서 날짜를 누르면 그날의 운동 · 몸 기록 · 회고록을 한 화면에서 봐요.
    S-05 몸 변화(그래프 · 목표 · 인바디)와 S-07 회고록 모음은 달력 아래에서 들어가요 */
 import { $, closeSheet, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, sheet, stars, sw, toast } from '../ui.js';
-import { S, addDays, addWeight, dayLabel, dkey, fromKey, inbodyFill, markDaily, markGuide, okWeight, pad, planDays, save } from '../state.js';
-import { PLANS } from '../data.js';
+import { S, addDays, addWeight, dayLabel, dkey, fromKey, inbodyFill, markDaily, markGuide, okWeight, pad, planDays, save, attendedToday, calColor } from '../state.js';
+import { PLANS, CAL_COLORS, CAL_PALETTE, DAILY } from '../data.js';
 import { setMood, sfx } from '../audio.js';
 
 const last = () => S.weights.at(-1), WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -60,24 +60,36 @@ function ocrSheet(d) {
 
 /* ---------- S-06 기록 달력 ---------- */
 let ym = null;
+/* 달력 표시 색 (사용자가 바꿀 수 있어요) */
+const CC = [['at', '출석 테두리'], ['ex', '운동한 날'], ['bd', '몸 기록 표시'], ['jr', '회고록 표시']];
+const calVars = () => CC.map(([k]) => `--c-${k}:${calColor(k)}`).join(';');
+const ccSheet = () => sheet('달력 표시 색', () => `<p class="sub">달력에 표시되는 색을 마음대로 바꿔요.</p><div class="cc-pv cal-lg" style="${calVars()}"><span><i class="at"></i>출석</span><span><i class="ex"></i>운동</span><span><i class="bd"></i>몸 기록</span><span><i class="jr"></i>회고록</span></div>${CC.map(([k, n]) => `<div class="cc-row"><b>${n}</b><div class="cc-sw" role="radiogroup" aria-label="${n} 색">${CAL_PALETTE.map(c => `<button class="${calColor(k).toLowerCase() === c.toLowerCase() ? 'on' : ''}" style="--c:${c}" data-a="cc-set" data-v="${k}:${c}" role="radio" aria-checked="${calColor(k).toLowerCase() === c.toLowerCase()}" aria-label="${c}"></button>`).join('')}</div></div>`).join('')}<button class="btn white wide" data-a="cc-reset">처음 색으로 되돌리기</button>`);
+/* 오늘 한 활동: 출석 · 운동 · 몸 기록 · 회고록 · 퀘스트를 한눈에 */
+const TD_MAX = 5;   // 오늘 한 활동 카드에는 최근 5개까지만 보여요. 나머지는 '오늘 기록 보기 · 쓰기'에서 봐요
+function todayHtml() {
+  const t = dkey(), L = S.logs.filter(l => l.d === t), min = L.reduce((a, l) => a + l.min, 0), reps = L.reduce((a, l) => a + l.reps, 0), w = S.weights.find(x => x.d === t), j = S.journals[t], at = attendedToday(), q = DAILY.filter(x => S.daily.done[x.id]).length;
+  const tile = (on, icon, name, v, a, av) => `<button class="${on ? 'on' : ''}" data-a="${a}" data-v="${av}"><span class="ti">${ic(on ? 'check' : icon)}</span><small>${name}</small><b>${v}</b></button>`, done = [at, L.length, w, j].filter(Boolean).length;
+  return `<section class="card today"><div class="row sb"><h3>오늘 한 활동</h3><span class="tag ${done === 4 ? '' : 'gr'}">${done} / 4</span></div><div class="td-g">${tile(at, 'cal', '출석', at ? '도장 찍음' : '아직', 'tab', 'quest')}${tile(L.length, 'dumbbell', '운동', L.length ? `${min}분` : '아직', 'cal', t)}${tile(w, 'scale', '몸 기록', w ? `${w.kg.toFixed(1)}kg` : '아직', 'cal', t)}${tile(j, 'pen', '회고록', j ? '썼어요' : '아직', 'cal', t)}</div>${L.length ? `<ul class="td-l">${L.slice(-TD_MAX).map(l => `<li><i></i><span class="grow">${l.name}</span><em class="num">${l.min}분 · ${l.reps}회</em></li>`).join('')}${L.length > TD_MAX ? `<li class="more"><span class="grow">이전 기록 ${L.length - TD_MAX}개 더 있어요</span><em>아래 버튼에서 모두 보기</em></li>` : ''}<li class="sum"><span class="grow">오늘 모두</span><em class="num">${min}분 · 동작 ${fmt(reps)}회</em></li></ul>` : `<p class="tiny">${restDay(t) ? '오늘은 쉬는 날이에요. 쉬어도 연속 기록은 이어져요.' : '아직 오늘 운동 기록이 없어요.'}</p>`}<div class="row sb td-f"><span class="tiny">일일 퀘스트 ${q} / ${DAILY.length}</span><button class="btn sm" data-a="cal" data-v="${t}">${ic('pen')}오늘 기록 보기 · 쓰기</button></div></section>`;
+}
 screen('workout', {
   code: 'S-06', title: '기록 (달력)', tab: 'rec',
   html: () => {
     const y = ym.getFullYear(), m = ym.getMonth(), pre = `${y}-${pad(m + 1)}`, by = {}; S.logs.filter(l => l.d.startsWith(pre)).forEach(l => { by[l.d] = (by[l.d] || 0) + l.min; }); const n = new Date(y, m + 1, 0).getDate(), off = new Date(y, m, 1).getDay(), today = dkey(), now = new Date(), isNow = y === now.getFullYear() && m === now.getMonth();
-    const ws = new Set(S.weights.map(w => w.d)), w = last(), p = w && S.goal && S.startW !== S.goal ? (S.startW - w.kg) / (S.startW - S.goal) * 100 : 0, jn = Object.keys(S.journals).length;
-    return `${head('기록')}<section class="card"><div class="row sb cal-h"><button class="back" data-a="mon" data-v="-1" aria-label="이전 달">${ic('back')}</button><div class="center"><h3>${y}년 ${m + 1}월</h3><p class="tiny">운동한 날 ${Object.keys(by).length}일 · ${fmt(Object.values(by).reduce((a, b) => a + b, 0))}분</p></div><button class="back" data-a="mon" data-v="1" aria-label="다음 달" ${isNow ? 'disabled' : ''}>${ic('next')}</button></div>
-    <div class="cal">${WD.map(d => `<small>${d}</small>`).join('')}${'<i></i>'.repeat(off)}${Array.from({ length: n }, (_, i) => { const k = `${pre}-${pad(i + 1)}`, v = by[k], f = k > today, hw = ws.has(k), hj = !!S.journals[k]; return `<button class="${v ? (v >= 30 ? 'l3' : v >= 18 ? 'l2' : 'l1') : ''} ${k === today ? 'td' : ''}" data-a="cal" data-v="${k}" ${f ? 'disabled' : ''} aria-label="${i + 1}일 ${v ? `운동 ${v}분` : restDay(k) ? '쉬는 날' : '운동 기록 없음'}${hw ? ', 몸 기록 있음' : ''}${hj ? ', 회고록 있음' : ''}"><span>${i + 1}</span><b>${v ? v + '분' : !f && restDay(k) ? '쉼' : ''}</b><em>${hw ? '<i class="bd"></i>' : ''}${hj ? '<i class="jr"></i>' : ''}</em></button>`; }).join('')}</div>
-    <div class="cal-lg"><span><i class="ex"></i>운동</span><span><i class="bd"></i>몸 기록</span><span><i class="jr"></i>회고록</span></div><p class="tiny center">날짜를 누르면 그날의 운동 · 몸 기록 · 회고록을 볼 수 있어요.</p></section>
-    <button class="btn wide" data-a="cal" data-v="${today}">${ic('pen')}오늘 기록 보기 · 쓰기</button>
+    const ws = new Set(S.weights.map(w => w.d)), at = new Set(S.attendDays), fresh = at.has(today) && S.daily.atSeen !== 1, w = last(), p = w && S.goal && S.startW !== S.goal ? (S.startW - w.kg) / (S.startW - S.goal) * 100 : 0, jn = Object.keys(S.journals).length;
+    return `${head('기록')}${todayHtml()}<section class="card"><div class="row sb cal-h"><button class="back" data-a="mon" data-v="-1" aria-label="이전 달">${ic('back')}</button><div class="center"><h3>${y}년 ${m + 1}월</h3><p class="tiny">운동한 날 ${Object.keys(by).length}일 · ${fmt(Object.values(by).reduce((a, b) => a + b, 0))}분</p></div><button class="back" data-a="mon" data-v="1" aria-label="다음 달" ${isNow ? 'disabled' : ''}>${ic('next')}</button></div>
+    <div class="cal" style="${calVars()}">${WD.map(d => `<small>${d}</small>`).join('')}${'<i></i>'.repeat(off)}${Array.from({ length: n }, (_, i) => { const k = `${pre}-${pad(i + 1)}`, v = by[k], f = k > today, hw = ws.has(k), hj = !!S.journals[k]; return `<button class="${v ? (v >= 30 ? 'l3' : v >= 18 ? 'l2' : 'l1') : ''} ${k === today ? 'td' : ''} ${at.has(k) ? 'at' : ''} ${k === today && fresh ? 'at-new' : ''}" data-a="cal" data-v="${k}" ${f ? 'disabled' : ''} aria-label="${i + 1}일 ${at.has(k) ? '출석, ' : ''}${v ? `운동 ${v}분` : restDay(k) ? '쉬는 날' : '운동 기록 없음'}${hw ? ', 몸 기록 있음' : ''}${hj ? ', 회고록 있음' : ''}"><span>${i + 1}</span><b>${v ? v + '분' : !f && restDay(k) ? '쉼' : ''}</b><em>${hw ? '<i class="bd"></i>' : ''}${hj ? '<i class="jr"></i>' : ''}</em></button>`; }).join('')}</div>
+    <div class="cal-lg" style="${calVars()}"><span><i class="at"></i>출석</span><span><i class="ex"></i>운동</span><span><i class="bd"></i>몸 기록</span><span><i class="jr"></i>회고록</span><button class="cal-cc" data-a="cc-open" aria-label="달력 표시 색 바꾸기">${ic('pen')}색</button></div><p class="tiny center">출석한 날은 테두리가 진해져요. 날짜를 누르면 그날의 기록을 볼 수 있어요.</p></section>
     <div class="two st2"><div>${ic('flag')}<span>연속 기록<b class="num">${S.streak}일</b></span></div><div>${ic('shield')}<span>보호권<b class="num">${S.saver} / 3</b></span></div></div>
     <button class="card wt wt-s" data-a="tab" data-v="body"><div class="row sb"><div><small>최근 체중${w ? ` · ${dl(w.d)}` : ''}</small><p class="num">${w ? w.kg.toFixed(1) : '-'}<i>kg</i></p></div><div class="wt-g"><small>목표</small><p class="num">${S.goal ? S.goal.toFixed(1) : '-'}<i>kg</i></p></div></div><div class="bar"><i style="width:${Math.max(3, Math.min(100, p))}%"></i></div><div class="row sb"><span class="sub">몸 변화 그래프 · 목표 · 인바디</span>${ic('next')}</div></button>
     <button class="card li-c" data-a="tab" data-v="journal">${ic('pen')}<div class="grow"><b>회고록 모아 보기</b><span class="tiny">${jn ? `${jn}편을 썼어요` : '아직 쓴 글이 없어요'}</span></div>${ic('next')}</button>
     <section class="card"><div class="row sb"><div><h3>운동 플랜 ${PLANS.find(q => q.n === S.plan).name}</h3><p class="tiny">${planDays().map(d => WD[d]).join(' · ')}${S.planNext ? ` · 다음 주부터 ${PLANS.find(q => q.n === S.planNext).name}` : ''}</p></div><button class="btn sm white" data-a="plan">바꾸기</button></div></section>`;
   },
   init() { setMood('home'); ym = new Date(); ym.setDate(1); },
+  mount() { if (S.attendDays.includes(dkey()) && S.daily.atSeen !== 1) { S.daily.atSeen = 1; save(); } },   // 오늘 출석 테두리가 그려지는 효과는 한 번만
 });
 export function planSheet() { sheet('운동 플랜', () => `<p class="sub">바꾸면 다음 주 월요일부터 적용돼요.</p><div class="stack">${PLANS.map(p => `<button class="pick ${(S.planNext || S.plan) === p.n ? 'on' : ''}" data-a="plan-set" data-v="${p.n}"><b>${p.name}</b><span class="days">${WD.map((d, i) => `<i class="${p.days.includes(i) ? 'on' : ''}">${d}</i>`).join('')}</span></button>`).join('')}</div>`); }
 on({
+  'cc-open': ccSheet, 'cc-set': v => { const [k, c] = v.split(':'); if (c.toLowerCase() === CAL_COLORS[k].toLowerCase()) delete S.calColor[k]; else S.calColor[k] = c; save(); redrawSheet(); draw(); }, 'cc-reset': () => { S.calColor = {}; save(); redrawSheet(); draw(); toast('처음 색으로 되돌렸어요'); },
   mon: v => { const d = new Date(ym); d.setMonth(d.getMonth() + +v); if (d > new Date()) return; ym = d; draw(); }, cal: v => go('day', { d: v }), plan: planSheet,
   'plan-set': v => { S.planNext = +v === S.plan ? null : +v; save(); closeSheet(); draw(); toast(S.planNext ? '다음 주 월요일부터 바뀌어요' : '지금 플랜을 그대로 써요'); },
 });

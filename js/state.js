@@ -1,7 +1,7 @@
 /* 상태 저장과 규칙(보상·입장·뽑기·퀘스트). 실제 앱에서는 서버 함수가 할 계산을 목업에서는 여기서 흉내 내요 */
-import { ANIMAL, BANNERS, BASE_ANIMALS, DAILY, GUIDE, ATTEND, FRIENDS, REQUESTS, MOVES, MOVE, RARITY, SKINS, SKIN, STAGES, STAGE, STAR_REWARD, STORY_FREE, TICKET_PRICE, AD_STORY_MAX, AD_CLOUD_MAX, CHALLENGES, PLANS, LEVELS, FOOD, TITLES } from './data.js';
+import { ANIMAL, BANNERS, BASE_ANIMALS, DAILY, GUIDE, ATTEND, FRIENDS, REQUESTS, MOVES, MOVE, RARITY, SKINS, SKIN, STAGES, STAGE, STAR_REWARD, STORY_FREE, TICKET_PRICE, AD_STORY_MAX, AD_CLOUD_MAX, CHALLENGES, PLANS, LEVELS, FOOD, TITLES, CAL_COLORS, TONE_LINES } from './data.js';
 
-const KEY = 'twinfit.proto.v1' + (/\/dev\//.test(location.pathname) ? '.dev' : '');   // …/dev/ 미리보기는 저장값을 따로 써요(공개 주소의 저장값과 섞이지 않게)
+const KEY = 'twinfit.proto.v1' + ((location.pathname.match(/^\/prototype\/([\w-]+)\//) || [])[1] || '').replace(/^(.)/, '.$1');   // …/dev/ · …/dev2/ 같은 미리보기 주소는 저장값을 따로 써요(공개 주소의 저장값과 섞이지 않게)
 export const pad = n => String(n).padStart(2, '0');
 export const dkey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const addDays = (d, n) => { const q = new Date(d); q.setDate(q.getDate() + n); return q; };
@@ -24,7 +24,7 @@ const base = () => ({
   room: { v: 2, theme: 'wood', items: BASIC() }, owned: { phone: 1, calendar: 1 }, themes: ['wood'], foods: { kibble: 2 },
   dex: {}, guest: null, friends: [], requests: [], sent: [], blocked: [], invites: [],
   miles: {}, pulls: [], closed: {}, title: 'seed', titles: ['seed'],
-  guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, daily: daily0(), pending: [], tutorial: false,
+  guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, attendDays: [], calColor: {}, voice: {}, daily: daily0(), pending: [], tutorial: false,
   set: { bgm: 60, sfx: 70, alarm: true, time: '19:00', comeback: true }, inquiries: [],
 });
 
@@ -40,6 +40,21 @@ const demoRoom = () => [{ id: 'rug', x: .1, z: .9, r: 0 }, { id: 'sofa', x: -1.4
 /* 방이 넓어지기 전에 저장한 방을 새 방에 맞춰요 */
 /* 예전 저장값(체험 계정)에는 인바디 항목이 없어서, 한 번만 예시 값을 채워 넣어요 */
 function fixBody() { if (S.ibv) return; S.ibv = 1; if (S.weights.length >= 10 && !S.weights.some(w => w.ib)) for (const i of [-1, -11, -21]) { const w = S.weights.at(i); if (w && w.fat != null && w.mus != null) w.ib = inbodyFill(w.kg, w.fat, w.mus, S.height); } }
+/* 출석한 날 목록(달력 테두리용). 예전 저장값에는 없어서 한 번만 채워요 */
+const demoAttend = t => { const a = []; for (let i = 24; i >= 1; i--) if (i <= 4 || i % 3 === 0 || i % 7 === 1) a.push(dkey(addDays(t, -i))); return a; };
+/* 뼈대 모델로 바꾼 동물(늑대 · 강아지 · 거북이)은 체험 계정에서 바로 고를 수 있게 해요. 예전 저장값(체험 계정)에는 한 번만 넣어요 */
+function fixToys() { if (S.tyv) return; S.tyv = 1; if (S.logs.length > 20) for (const id of ['wolf', 'dog', 'turtle']) if (!S.animals.includes(id)) S.animals.push(id); }
+function fixAttend() { if (S.atv) return; S.atv = 1; if (!S.attendDays.length && S.attend.n > 0 && S.attend.last) S.attendDays = S.logs.length > 20 ? demoAttend(new Date()).filter(d => d <= S.attend.last) : Array.from({ length: Math.min(S.attend.n, 30) }, (_, i) => dkey(addDays(fromKey(S.attend.last), -i))).reverse(); }
+/* 캐릭터 말투: 말투에 맞는 대사로 바꾸고 말끝을 붙여요. 문장 끝의 느낌표·물음표 앞에 말끝이 들어가요 */
+export const voiceOf = id => ({ tone: 'basic', tail: '', ...(S.voice[id] || {}) });
+export const withTail = (t, tail) => tail ? t.replace(/[!?~…\.\s]*$/, m => tail + m) : t;   // 말끝은 문장 맨 끝(느낌표·물음표 앞)에만 붙여요
+export function sayAs(text, id = S.animal, v = voiceOf(id)) { const i = { polite: 0, brave: 1, cute: 2 }[v.tone]; return withTail(i == null ? text : (TONE_LINES[text] || [])[i] || text, v.tail); }
+/* 친구 방: 친구마다 정해진 테마와 물건 (친구 방 구경 · 친구가 만든 대기방에서 써요) */
+export function friendRoom(f) {
+  const n = f.id.charCodeAt(1) + f.lv, all = ['sofa', 'desk', 'cattower', 'bed', 'shelf', 'rack', 'bag', 'treadmill'], pr = ['plant', 'gymball', 'cactus', 'campfire', 'lamp', 'flower', 'trophy'];
+  return { theme: f.theme, items: [{ id: 'rug', x: 0, z: 1, r: 0 }, { id: all[n % 8], x: -1.5, z: -2.3, r: 0 }, { id: all[(n + 3) % 8], x: 1.2, z: -2.3, r: 0 }, { id: all[(n + 5) % 8], x: -4.1, z: -2.1, r: 0 }, { id: all[(n + 6) % 8], x: 4.3, z: -1.4, r: -.5 }, { id: pr[n % 7], x: -2.9, z: -.6, r: 0 }, { id: pr[(n + 2) % 7], x: 2.6, z: .6, r: 0 }, { id: pr[(n + 4) % 7], x: -.3, z: -2.9, r: 0 }] };
+}
+export const calColor = k => S.calColor[k] || CAL_COLORS[k];
 function fixRoom() {
   const r = S.room; if (r.v === 2) return; const old = r.items.length === 6 && r.items[1] && r.items[1].id === 'sofa' && r.items[1].x === -1.05;
   if (old) { r.items = demoRoom(); for (const k in DEMO_OWNED) S.owned[k] = Math.max(S.owned[k] || 0, DEMO_OWNED[k]); }
@@ -49,7 +64,7 @@ function fixRoom() {
 export function demoState() {
   const s = base(), t = new Date();
   Object.assign(s, { lv: 7, exp: 420, weekExp: 2130, coin: 640, cloud: 30, saver: 2, bond: 72, full: 40, streak: 6, tutorial: true, title: 'nyang', titles: ['seed', 'runner', 'nyang'] });
-  s.animals = ['cat', 'wolf', 'rabbit', 'lion', 'fox', 'bear', 'dog', 'hamster', 'pig', 'frog', 'duck', 'penguin']; s.skins = ['cat:mint', 'wolf:silver'];
+  s.animals = ['cat', 'wolf', 'rabbit', 'lion', 'fox', 'bear', 'dog', 'turtle', 'hamster', 'pig', 'frog', 'duck', 'penguin']; s.tyv = 1; s.skins = ['cat:mint', 'wolf:silver'];
   s.stars = { '1-1': 3, '1-2': 2 }; s.best = { '1-1': 9600, '1-2': 7200 };
   s.moves = MOVES.slice(0, 18).map(m => m.id);
   s.challenge = { race: 58.4, limit: 61, raceStep: 3, limitStep: 4 };
@@ -66,7 +81,7 @@ export function demoState() {
   s.miles = { 'lim-char': 940, 'lim-skin': 120, 'nor-char': 260, 'nor-skin': 40 };
   s.pulls = [{ d: dkey(addDays(t, -1)), b: 'lim-char', name: '늑대', rarity: 'epic', dup: true }, { d: dkey(addDays(t, -2)), b: 'nor-char', name: '펭귄', rarity: 'rare', dup: false }, { d: dkey(addDays(t, -4)), b: 'nor-skin', name: '헬냥이 민트 젤리', rarity: 'rare', dup: false }];
   s.guideDone = { 'g-story': 1, 'g-feed': 1, 'g-deco': 1, 'g-mini': 1, 'g-goal': 1 }; s.guideGot = { 'g-story': 1, 'g-feed': 1, 'g-deco': 1 };
-  s.attend = { n: 4, last: dkey(addDays(t, -1)) }; s.daily.story = 1; s.daily.done = { 'd-ex': 1 };
+  s.attend = { n: 4, last: dkey(addDays(t, -1)) }; s.attendDays = demoAttend(t); s.atv = 1; s.daily.story = 1; s.daily.done = { 'd-ex': 1 };
   return s;
 }
 
@@ -76,7 +91,7 @@ export const MOCK = { offline: false, camFail: false, weather: 'clear', night: n
 const subs = new Set();
 export const onState = f => { subs.add(f); return () => subs.delete(f); };
 export function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 없으면 이번 방문 동안만 유지해요 */ } subs.forEach(f => f()); }
-export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; fixRoom(); fixBody(); roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
+export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; fixRoom(); fixBody(); fixAttend(); fixToys(); roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
 export function startDemo() { S = demoState(); save(); }
 export function startNew(info) { S = { ...base(), ...info }; S.startW = info.weights[0].kg; save(); }
 export function wipe() { S = null; try { localStorage.removeItem(KEY); } catch (e) { /* 무시 */ } }
@@ -127,6 +142,7 @@ export function finish(res) {
       r.exp = up(60 + res.reps * 3 + res.star * 10); r.bond = 3; markGuide('g-story');
       if (st.id === '1-10' && r.first) r.title = giveTitle('boss'); else if (totalStars() >= 5) r.title = giveTitle('nyang');
     }
+    else if (res.early && res.reps > 0) { r.exp = up(res.reps * 2); r.bond = 1; }   // 도중에 끝내면 별·코인은 없고, 한 만큼 경험치만
     log('story', `스토리 ${st.id}`, res.sec, res.reps, res.star);
   } else if (res.mode === 'race' || res.mode === 'limit') {
     const C = CHALLENGES[res.mode], race = res.mode === 'race', prev = S.challenge[res.mode], v = res.value;
@@ -137,6 +153,7 @@ export function finish(res) {
       r.exp = up(40 + res.reps * 3); r.bond = 2;
       if (!race && v >= 60) r.title = giveTitle('sixty');
     }
+    else if (res.early && res.reps > 0) { r.exp = up(res.reps * 2); r.bond = 1; }
     log(res.mode, race ? '레이싱 숲길' : `한계 돌파 ${MOVE[C.move].name}`, res.sec, res.reps);
   } else if (res.mode === 'mini') { r.exp = up(20 + res.reps * 3); r.bond = 1; markGuide('g-mini'); log('mini', `미니게임 ${MOVE[res.move].name}`, res.sec, res.reps); }
   else if (res.mode === 'duel') { r.exp = res.win ? up(120) : 0; r.bond = 2; log('duel', `대결 (${res.win ? '승' : res.draw ? '무' : '패'})`, res.sec, res.reps); }
@@ -153,7 +170,7 @@ export function giveTitle(id) { if (S.titles.includes(id)) return null; S.titles
 export const questState = (q, guide) => { const done = guide ? S.guideDone[q.id] : S.daily.done[q.id], got = guide ? S.guideGot[q.id] : S.daily.got[q.id]; return got ? 'got' : done ? 'ready' : 'todo'; };
 export function claimQuest(q, guide) { if (questState(q, guide) !== 'ready') return null; (guide ? S.guideGot : S.daily.got)[q.id] = 1; S.coin += q.coin; const lv = addExp(q.exp); save(); return { coin: q.coin, exp: q.exp, lv }; }
 export const attendedToday = () => S.attend.last === dkey();
-export function attend() { if (attendedToday()) return null; const i = S.attend.n % 7, r = ATTEND[i]; S.attend.n++; S.attend.last = dkey(); if (r.coin) S.coin += r.coin; if (r.cloud) S.cloud += r.cloud; if (r.saver) S.saver = Math.min(3, S.saver + r.saver); if (r.food) S.foods[r.food] = (S.foods[r.food] || 0) + 1; save(); return r; }
+export function attend() { if (attendedToday()) return null; const i = S.attend.n % 7, r = ATTEND[i]; S.attend.n++; S.attend.last = dkey(); if (!S.attendDays.includes(dkey())) S.attendDays.push(dkey()); if (r.coin) S.coin += r.coin; if (r.cloud) S.cloud += r.cloud; if (r.saver) S.saver = Math.min(3, S.saver + r.saver); if (r.food) S.foods[r.food] = (S.foods[r.food] || 0) + 1; save(); return r; }
 export const rewardText = r => [r.coin && `코인 ${r.coin}`, r.cloud && `구름담요 ${r.cloud}`, r.food && `${FOOD[r.food].name} 1개`, r.saver && '보호권 1개', r.exp && `경험치 ${r.exp}`].filter(Boolean).join(' · ');
 export function readyRewards() { const a = []; if (!attendedToday()) a.push({ t: 'attend', name: '출석 도장' }); DAILY.forEach(q => questState(q) === 'ready' && a.push({ t: 'daily', q, name: q.name })); GUIDE.forEach(q => questState(q, true) === 'ready' && a.push({ t: 'guide', q, name: q.name })); return a; }
 export function claimAll() { const sum = { coin: 0, cloud: 0, exp: 0, n: 0 }; readyRewards().forEach(r => { const g = r.t === 'attend' ? attend() : claimQuest(r.q, r.t === 'guide'); if (g) { sum.n++; sum.coin += g.coin || 0; sum.cloud += g.cloud || 0; sum.exp += g.exp || 0; } }); return sum; }
