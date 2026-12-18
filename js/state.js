@@ -11,6 +11,8 @@ export const dayLabel = k => { const d = fromKey(k); return `${d.getMonth() + 1}
 export const weekRange = () => { const t = new Date(), m = addDays(t, -((t.getDay() + 6) % 7)), s = addDays(m, 6); return `${m.getMonth() + 1}/${m.getDate()} ~ ${s.getMonth() + 1}/${s.getDate()}`; };
 
 const daily0 = () => ({ date: dkey(), story: 0, tickets: 0, adStory: 0, adCloud: 0, done: {}, got: {} });
+/* 기본 소품: 달력(기록) · 협탁 전화기(친구). 처음부터 정해진 자리에 놓여 있고, 꾸미기에서 옮기거나 보관할 수 있어요 */
+const BASIC = () => [{ id: 'phone', x: .12, z: -2.98, r: 0 }, { id: 'calendar', x: 1.5, z: -3.4, r: 0 }];
 const base = () => ({
   v: 1, account: true, name: '냥냥러너', age: 27, height: 170, level: 'mid', protect: false, code: 'TF-7K2Q',
   lv: 1, exp: 0, weekExp: 0, coin: 100, cloud: 0, saver: 1,
@@ -19,7 +21,7 @@ const base = () => ({
   challenge: { race: null, limit: null, raceStep: 0, limitStep: 0 },
   weights: [], goal: null, startW: null, journals: {}, logs: [], share: { weight: false, workout: true, journal: false },
   plan: 3, planNext: null, streak: 0,
-  room: { theme: 'wood', items: [] }, owned: {}, themes: ['wood'], foods: { kibble: 2 },
+  room: { v: 2, theme: 'wood', items: BASIC() }, owned: { phone: 1, calendar: 1 }, themes: ['wood'], foods: { kibble: 2 },
   dex: {}, guest: null, friends: [], requests: [], sent: [], blocked: [], invites: [],
   miles: {}, pulls: [], closed: {}, title: 'seed', titles: ['seed'],
   guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, daily: daily0(), pending: [], tutorial: false,
@@ -27,6 +29,23 @@ const base = () => ({
 });
 
 /* 체험 계정: 명세 화면 틀에 적힌 값(Lv.7 · 코인 640 · 구름 30 · 별 5개 · 동작 18개 …)에 맞춘 상태 */
+/* 인바디 결과지의 나머지 항목을 체중 · 체지방률 · 골격근량에서 어림해요 (체험 계정 · 결과지 사진 예시용). seg = [왼팔, 오른팔, 몸통, 왼다리, 오른다리] 0 표준이하 · 1 표준 · 2 표준이상 */
+export function inbodyFill(kg, fat, mus, h = 170) {
+  const fk = +(kg * fat / 100).toFixed(1), lean = kg - fk, std = 22 * (h / 100) ** 2, m = mus / (std * .445), ev = v => v < .9 ? 0 : v > 1.1 ? 2 : 1;
+  return { fatKg: fk, water: +(lean * .732).toFixed(1), protein: +(lean * .197).toFixed(1), mineral: +(lean * .069).toFixed(2), bmi: +(kg / (h / 100) ** 2).toFixed(1), score: Math.round(Math.max(40, Math.min(99, 80 - Math.abs(fat - 15) * 1.1 + (m - 1) * 40))), bmr: Math.round(370 + 21.6 * lean), visc: Math.max(1, Math.round((fat - 8) / 2.2)), whr: +(.78 + Math.max(0, fat - 10) * .005).toFixed(2), seg: [ev(m * .93), ev(m * .95), ev(m), ev(m * 1.06), ev(m * 1.05)] };
+}
+const DEMO_OWNED = { phone: 1, calendar: 1, rug: 1, sofa: 1, bed: 1, desk: 1, treadmill: 1, plant: 2, lamp: 1, kettle: 1, cushion: 1, gymball: 1 };
+const demoRoom = () => [{ id: 'rug', x: .1, z: .9, r: 0 }, { id: 'sofa', x: -1.4, z: -2.78, r: 0 }, ...BASIC(), { id: 'plant', x: .95, z: -2.98, r: 0 }, { id: 'lamp', x: -2.5, z: -2.95, r: 0 },
+  { id: 'bed', x: -4.4, z: -2.3, r: 0 }, { id: 'desk', x: -4.5, z: .7, r: Math.PI / 2 }, { id: 'treadmill', x: 4.2, z: -2.2, r: -Math.PI / 2 }, { id: 'kettle', x: 3.7, z: -.3, r: .4 }];
+/* 방이 넓어지기 전에 저장한 방을 새 방에 맞춰요 */
+/* 예전 저장값(체험 계정)에는 인바디 항목이 없어서, 한 번만 예시 값을 채워 넣어요 */
+function fixBody() { if (S.ibv) return; S.ibv = 1; if (S.weights.length >= 10 && !S.weights.some(w => w.ib)) for (const i of [-1, -11, -21]) { const w = S.weights.at(i); if (w && w.fat != null && w.mus != null) w.ib = inbodyFill(w.kg, w.fat, w.mus, S.height); } }
+function fixRoom() {
+  const r = S.room; if (r.v === 2) return; const old = r.items.length === 6 && r.items[1] && r.items[1].id === 'sofa' && r.items[1].x === -1.05;
+  if (old) { r.items = demoRoom(); for (const k in DEMO_OWNED) S.owned[k] = Math.max(S.owned[k] || 0, DEMO_OWNED[k]); }
+  else { for (const d of r.items) { d.x = +(d.x * 1.9).toFixed(2); d.z = +(d.z * 1.15 - .5).toFixed(2); } for (const d of BASIC()) if (!S.owned[d.id]) { S.owned[d.id] = 1; r.items.push(d); } }
+  r.v = 2;
+}
 export function demoState() {
   const s = base(), t = new Date();
   Object.assign(s, { lv: 7, exp: 420, weekExp: 2130, coin: 640, cloud: 30, saver: 2, bond: 72, full: 40, streak: 6, tutorial: true, title: 'nyang', titles: ['seed', 'runner', 'nyang'] });
@@ -35,13 +54,13 @@ export function demoState() {
   s.moves = MOVES.slice(0, 18).map(m => m.id);
   s.challenge = { race: 58.4, limit: 61, raceStep: 3, limitStep: 4 };
   for (let i = 84; i >= 0; i -= 3) { const w = 73.6 - (84 - i) * .0625 + Math.sin(i * 1.3) * .35; s.weights.push({ d: dkey(addDays(t, -i)), kg: +w.toFixed(1), fat: +(27.6 - (84 - i) * .042 + Math.sin(i) * .2).toFixed(1), mus: +(27.0 + (84 - i) * .012).toFixed(1) }); }
-  s.weights.at(-1).d = dkey(addDays(t, -1)); s.weights.at(-1).kg = 68.4; s.weights.at(-1).fat = 24.1; s.weights.at(-1).mus = 28.0; s.startW = 73.6; s.goal = 62;
+  s.weights.at(-1).d = dkey(addDays(t, -1)); s.weights.at(-1).kg = 68.4; s.weights.at(-1).fat = 24.1; s.weights.at(-1).mus = 28.0; s.startW = 73.6; s.goal = 62; for (const i of [-1, -11, -21]) { const w = s.weights.at(i); w.ib = inbodyFill(w.kg, w.fat, w.mus, s.height); }
   const kinds = [['story', '스토리 1-1'], ['mini', '미니게임 스쿼트'], ['limit', '한계 돌파 스쿼트'], ['race', '레이싱 숲길'], ['story', '스토리 1-2'], ['duel', '대결 (승)']];
   for (let i = 45; i >= 1; i--) { const d = addDays(t, -i), w = d.getDay(); if (i > 6 && (w === 0 || w === 4 || i % 11 === 0)) continue; const k = kinds[i % 6]; s.logs.push({ d: dkey(d), kind: k[0], name: k[1], min: 12 + (i * 7) % 27, reps: 24 + (i * 13) % 40, star: k[0] === 'story' ? 1 + i % 3 : 0 }); }
   s.logs.push({ d: dkey(t), kind: 'mini', name: '미니게임 스쿼트', min: 5, reps: 42, star: 0 });
   s.journals = { [dkey(addDays(t, -1))]: '니업을 처음 해 봤다. 생각보다 숨이 찼지만 끝나고 나니 개운했다.', [dkey(addDays(t, -2))]: '비가 와서 집에서 미니게임만 했다. 그래도 연속 기록은 지켰다!', [dkey(addDays(t, -3))]: '1-2에서 별 2개. 펀치 타이밍이 어렵다.' };
-  s.room.items = [{ id: 'rug', x: 0, z: 1.1, r: 0 }, { id: 'sofa', x: -1.05, z: -1.45, r: .35 }, { id: 'treadmill', x: 1.25, z: -.9, r: -.5 }, { id: 'plant', x: 1.55, z: -2.1, r: 0 }, { id: 'lamp', x: -1.75, z: -.55, r: 0 }, { id: 'kettle', x: 1.5, z: .75, r: .4 }];
-  s.owned = { rug: 1, sofa: 1, treadmill: 1, plant: 2, lamp: 1, kettle: 1, cushion: 1, gymball: 1 }; s.foods = { kibble: 3, snack: 2 };
+  s.room.items = demoRoom();
+  s.owned = { ...DEMO_OWNED }; s.foods = { kibble: 3, snack: 2 };
   s.dex = { fox: 2, penguin: 1, duck: 1 }; s.friends = FRIENDS.map(f => ({ ...f })); s.requests = REQUESTS.map(f => ({ ...f }));
   s.invites = [{ id: 'i1', kind: 'duel', from: 'f1' }, { id: 'i2', kind: 'coop', from: 'f3' }];
   s.miles = { 'lim-char': 940, 'lim-skin': 120, 'nor-char': 260, 'nor-skin': 40 };
@@ -57,7 +76,7 @@ export const MOCK = { offline: false, camFail: false, weather: 'clear', night: n
 const subs = new Set();
 export const onState = f => { subs.add(f); return () => subs.delete(f); };
 export function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 없으면 이번 방문 동안만 유지해요 */ } subs.forEach(f => f()); }
-export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
+export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; fixRoom(); fixBody(); roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
 export function startDemo() { S = demoState(); save(); }
 export function startNew(info) { S = { ...base(), ...info }; S.startW = info.weights[0].kg; save(); }
 export function wipe() { S = null; try { localStorage.removeItem(KEY); } catch (e) { /* 무시 */ } }
@@ -146,17 +165,22 @@ const give = (kind, id) => { (kind === 'char' ? S.animals : S.skins).push(id); i
 export const pullName = (kind, id) => kind === 'char' ? ANIMAL[id].name : SKIN[id].full;
 export function gachaPool(b) { const l = b.kind === 'char' ? BASE_ANIMALS.filter(a => !a.first).map(a => ({ id: a.id, rarity: a.rarity })) : SKINS.map(s => ({ id: s.key, rarity: s.rarity })); return b.limited ? l.filter(x => x.id !== b.target) : l.filter(x => !BANNERS.some(q => q.limited && q.target === x.id)); }
 export const LIMIT_RATE = 1.5;
-export function pull(bid, cur) {
-  const b = BANNERS.find(x => x.id === bid); if (S.closed[bid]) return { err: 'closed' };
-  if (!pay(cur, b[cur])) return { err: 'money' };
+function pullOne(b, bid, safe) { // safe = 레어 이상에서만 뽑아요 (10회 보장)
   let id, hit = false;
-  if (b.limited && Math.random() * 100 < LIMIT_RATE) { id = b.target; hit = true; } else { const g = roll100(gachaPool(b)); id = g[Math.floor(Math.random() * g.length)].id; }
+  if (b.limited && !S.closed[bid] && Math.random() * 100 < LIMIT_RATE) { id = b.target; hit = true; } else { let pool = gachaPool(b); if (safe) pool = pool.filter(x => x.rarity !== 'normal'); const g = roll100(pool); id = g[Math.floor(Math.random() * g.length)].id; }
   const rarity = b.kind === 'char' ? ANIMAL[id].rarity : SKIN[id].rarity, dup = has(b.kind, id), out = { id, kind: b.kind, rarity, dup, mile: 0, ceiling: null, target: hit };
-  if (dup) { out.mile = RARITY[rarity].mile; S.miles[bid] = Math.min(1000, (S.miles[bid] || 0) + out.mile); } else give(b.kind, id);
+  if (dup) { out.mile = RARITY[rarity].mile; if (!S.closed[bid]) S.miles[bid] = Math.min(1000, (S.miles[bid] || 0) + out.mile); } else give(b.kind, id);
   S.pulls.unshift({ d: dkey(), b: bid, name: pullName(b.kind, id), rarity, dup }); if (S.pulls.length > 60) S.pulls.pop();
   if (hit) { S.closed[bid] = 1; S.miles[bid] = 0; }
-  else if (b.limited && S.miles[bid] >= 1000) { if (!has(b.kind, b.target)) give(b.kind, b.target); out.ceiling = b.target; S.closed[bid] = 1; S.miles[bid] = 0; S.pulls.unshift({ d: dkey(), b: bid, name: pullName(b.kind, b.target) + ' (천장)', rarity: 'legend', dup: false }); }
-  markGuide('g-gacha'); save(); return out;
+  else if (b.limited && !S.closed[bid] && S.miles[bid] >= 1000) { if (!has(b.kind, b.target)) give(b.kind, b.target); out.ceiling = b.target; S.closed[bid] = 1; S.miles[bid] = 0; S.pulls.unshift({ d: dkey(), b: bid, name: pullName(b.kind, b.target) + ' (천장)', rarity: 'legend', dup: false }); }
+  return out;
+}
+/* n = 1 또는 10. 한정 뽑기는 구름담요, 일반 뽑기는 코인만 써요. 10회는 값이 10배이고 레어 이상이 적어도 1개 나와요 */
+export function pull(bid, n = 1) {
+  const b = BANNERS.find(x => x.id === bid); if (S.closed[bid]) return { err: 'closed' };
+  if (!pay(b.cur, b.price * n)) return { err: 'money' };
+  const list = []; for (let i = 0; i < n; i++) list.push(pullOne(b, bid, n >= 10 && i === n - 1 && list.every(r => r.rarity === 'normal')));
+  markGuide('g-gacha'); save(); return { list };
 }
 
 /* ---------- 돌봄 · 방 ---------- */
@@ -165,7 +189,7 @@ export const placedCount = id => S.room.items.filter(i => i.id === id).length;
 export const spare = id => (S.owned[id] || 0) - placedCount(id);
 
 /* ---------- 기록 ---------- */
-export function addWeight(d, kg, fat, mus) { const i = S.weights.findIndex(w => w.d === d), e = { d, kg, fat: fat ?? null, mus: mus ?? null }; if (i >= 0) S.weights[i] = { ...S.weights[i], ...e, fat: fat ?? S.weights[i].fat, mus: mus ?? S.weights[i].mus }; else S.weights.push(e); S.weights.sort((a, b) => a.d < b.d ? -1 : 1); if (S.startW == null) S.startW = kg; markDaily('d-body'); save(); }
+export function addWeight(d, kg, fat, mus, ib) { const i = S.weights.findIndex(w => w.d === d), e = { d, kg, fat: fat ?? null, mus: mus ?? null }; if (ib) e.ib = ib; if (i >= 0) S.weights[i] = { ...S.weights[i], ...e, fat: fat ?? S.weights[i].fat, mus: mus ?? S.weights[i].mus }; else S.weights.push(e); S.weights.sort((a, b) => a.d < b.d ? -1 : 1); if (S.startW == null) S.startW = kg; markDaily('d-body'); save(); }
 export const okWeight = v => Number.isFinite(v) && v >= 20 && v <= 300;
 export const planDays = () => PLANS.find(p => p.n === S.plan).days;
 export const diffK = () => (LEVELS.find(l => l.id === S.level) || LEVELS[1]).k * (S.age >= 60 ? .85 : 1);

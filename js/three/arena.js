@@ -59,40 +59,82 @@ export class ArenaScene {
 }
 
 /* ---------- 보여 주기 장면: 가입 · 캐릭터 · 뽑기 · 결과 ---------- */
-const BG = { cream: [0xffe3bd, 0xfff3e0, 0xf6cf9e], mint: [0x8fdcc0, 0xdff6ea, 0xa8dcc0], dream: [0x4a3f9e, 0x9d86e8, 0xf3b7d8], gold: [0xff9d3c, 0xffdf8a, 0xffc25a], blue: [0x4f9dea, 0xc7e8fb, 0x9bd0f2] };
+const BG = { night: [0x070a24, 0x1a1f5c, 0x4c3f92], cream: [0xffe3bd, 0xfff3e0, 0xf6cf9e], mint: [0x8fdcc0, 0xdff6ea, 0xa8dcc0], dream: [0x4a3f9e, 0x9d86e8, 0xf3b7d8], gold: [0xff9d3c, 0xffdf8a, 0xffc25a], blue: [0x4f9dea, 0xc7e8fb, 0x9bd0f2] };
+const TIER_HEX = [0xdff6ea, 0x5aa9ff, 0xb07bff, 0xffc93d], P = new T.Vector3();   // 별똥별 색: 노멀 · 레어 · 에픽 · 전설
 export class ShowScene {
   constructor() {
-    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(34, .5, .1, 200); this.burst = new Burst(this.scene, 140);
+    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(34, .5, .1, 200); this.burst = new Burst(this.scene, 140); this.fx = new Burst(this.scene, 380);
     this.h = new T.HemisphereLight(0xffffff, 0xc9a98a, 1.7); this.d = new T.DirectionalLight(0xfff2dc, 2.6); this.d.position.set(2.5, 5, 4); this.d.castShadow = true; this.d.shadow.mapSize.set(1024, 1024); Object.assign(this.d.shadow.camera, { left: -2.4, right: 2.4, top: 2.4, bottom: -2.4, near: .5, far: 14 }); this.d.shadow.normalBias = .02; this.rim = new T.DirectionalLight(0xbfd6ff, 1.2); this.rim.position.set(-3, 3, -4); this.scene.add(this.h, this.d, this.rim);
     this.bg = new T.Mesh(new T.SphereGeometry(60, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { a: { value: new T.Color() }, b: { value: new T.Color() }, c: { value: new T.Color() } }, vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'uniform vec3 a,b,c; varying vec3 v;\nvoid main(){ float h = v.y*2.4; vec3 k = h > 0. ? mix(b,a,smoothstep(0.,1.,h)) : mix(b,c,smoothstep(0.,1.,-h)); gl_FragColor = vec4(k,1.);\n#include <colorspace_fragment>\n}' })); this.scene.add(this.bg);
     this.ped = new T.Group(); this.ped.add(mesh(G.cyl(.78, .86, .16, 40), clay(0xfff4e2), { p: [0, -.08, 0], cast: false, recv: true }), mesh(G.cyl(.92, 1.0, .12, 40), clay(0xe2652c), { p: [0, -.2, 0], cast: false, recv: true }), mesh(G.cyl(6, 6, .02, 40), clay(0xffffff, { transparent: true, opacity: .18 }), { p: [0, -.27, 0], cast: false, recv: true })); this.scene.add(this.ped);
     const k = new Kit(), r = rnd(6); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, d = 2.6 + r() * 2.4; k.add(G.ico(i % 2), [0xffffff, 0xffe07a, 0xffc2d4, 0xbfe6ff][i % 4], { p: [Math.cos(a) * d, r() * 4 - .8, -1.6 - Math.abs(Math.sin(a)) * d], s: .05 + r() * .09, flat: true }); } this.stars = new T.Mesh(k.geo(), new T.MeshBasicMaterial({ vertexColors: true })); this.scene.add(this.stars);
-    this.halo = glow(0xfff1c4, 5, .5); this.halo.position.set(0, .7, -1.6); this.scene.add(this.halo); this.actor = null; this.spin = 0; this.capsule = this.makeCapsule(); this.capsule.visible = false; this.scene.add(this.capsule);
-  }
-  makeCapsule() { // 꿈 캡슐
-    const g = new T.Group(), top = new T.Group(), bot = new T.Group(), st = new T.MeshStandardMaterial({ color: 0xff8a4c, roughness: .35 }), wh = new T.MeshStandardMaterial({ color: 0xfff6e8, roughness: .35 }); this.capMat = st;
-    top.add(new T.Mesh(new T.SphereGeometry(.5, 28, 14, 0, 6.283, 0, Math.PI / 2), st)); bot.add(new T.Mesh(new T.SphereGeometry(.5, 28, 14, 0, 6.283, Math.PI / 2, Math.PI / 2), wh)); const ring = new T.Mesh(new T.TorusGeometry(.5, .035, 10, 36), clay(0x3a2a22)); ring.rotation.x = Math.PI / 2; bot.add(ring);
-    const pk = new Kit(); pk.add(G.sph(14, 10), 0x3a2a22, { p: [0, -.02, .505], s: [.1, .085, .035], top: 0x3a2a22 }); for (let i = 0; i < 4; i++) pk.add(G.sph(10, 8), 0x3a2a22, { p: [(i - 1.5) * .075, .095 + (i === 1 || i === 2 ? .028 : 0), .495], s: [.032, .04, .022], top: 0x3a2a22 }); bot.add(pk.mesh(VC, false, false));
-    [top, bot].forEach(x => x.traverse(o => { o.castShadow = true; })); g.add(top, bot); g.top = top; g.bot = bot; g.position.y = .52; return g;
+    this.halo = glow(0xfff1c4, 5, .5); this.halo.position.set(0, .7, -1.6); this.scene.add(this.halo); this.actor = null; this.spin = 0; this.sx = 0; this.zm = 1; this.onBeat = null;
+    /* 뽑기 연출 도구: 별똥별 10개 · 퍼지는 고리 · 빛기둥 · 빛살 · 화면 번쩍 */
+    const add = (o = {}) => new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, ...o });
+    this.met = Array.from({ length: 10 }, () => { const s = glow(0xffffff, 1, 0), c = glow(0xffffff, .4, 0); this.scene.add(s, c); return { s, c }; });
+    this.rings = Array.from({ length: 4 }, () => { const m = new T.Mesh(new T.RingGeometry(.8, 1, 56), add()); m.rotation.x = -Math.PI / 2; m.position.y = .04; this.scene.add(m); return m; });
+    this.pillar = glow(0xffffff, 1, 0); this.pillar.position.set(0, 5.4, -.1); this.scene.add(this.pillar);
+    this.rays = new T.Group(); for (let i = 0; i < 12; i++) this.rays.add(new T.Mesh(new T.CircleGeometry(7, 1, i / 12 * 6.283, i % 2 ? .1 : .19), add())); this.rays.position.set(0, 1, -2.2); this.rays.visible = false; this.scene.add(this.rays);
+    this.scene.add(this.camera); this.flash = new T.Mesh(G.plane(), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false })); this.flash.scale.set(6, 6, 1); this.flash.position.z = -1; this.flash.renderOrder = 99; this.flash.frustumCulled = false; this.camera.add(this.flash);
   }
   setBg(id) { const b = BG[id] || BG.cream, u = this.bg.material.uniforms; u.a.value.set(b[0]); u.b.value.set(b[1]); u.c.value.set(b[2]); }
   put(o) { if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body || 0); this.scene.add(this.actor.root); this.actor.root.rotation.y = this.spin = o.ry ?? .2; this.actor.play(o.pose || 'idle'); this.key = o.animal + o.skin; }
-  /* o: {animal, skin, body, pose, bg, view:[높이 비율, 거리], ped} view = 캐릭터가 화면 어디쯤 오는지 */
-  enter(o) { this.o = o; this.setBg(o.bg); this.mode = o.mode || 'show'; this.capsule.visible = false; this.gt = 0; this.drag = 0; this.ped.visible = o.ped !== false; this.put(o); if (o.mode === 'gacha') this.actor.root.visible = !o.hide; }
+  /* o: {animal, skin, body, pose, bg, view:[높이 비율, 거리], ped, slide} view = 캐릭터가 화면 어디쯤 오는지 · slide = 옆에서 미끄러져 들어와요(-1 왼쪽 · 1 오른쪽) */
+  enter(o) { this.o = o; this.endGacha(); this.setBg(o.bg); this.mode = o.mode || 'show'; this.gt = 0; this.drag = 0; this.ped.visible = o.ped !== false; this.put(o); this.sx = (o.slide || 0) * 2.4; this.actor.root.position.x = this.sx; if (o.mode === 'gacha') this.actor.root.visible = !o.hide; }
   swap(o) { this.put({ ...this.o, ...o }); this.actor.play('happy', { once: true, dur: 1 }); }
-  /* 뽑기 연출: 캡슐이 흔들리다 열리고 동물이 나와요 */
-  gacha(res, hex, done) { this.gt = 0; this.gm = { res, hex, done, open: false }; this.capMat.color.set(hex); this.capsule.visible = true; this.capsule.top.position.set(0, 0, 0); this.capsule.top.rotation.set(0, 0, 0); this.capsule.scale.setScalar(1); if (this.actor) this.actor.root.visible = false; }
-  skipGacha() { if (this.gm && !this.gm.open) this.gt = Math.max(this.gt, 1.75); }
+  /* 뽑기 연출: 밤하늘에서 별똥별이 받침대로 떨어지고, 닿으면 동물이 나와요.
+     tiers = 뽑은 것들의 희귀도(0 노멀 · 1 레어 · 2 에픽 · 3 전설). 1개면 별 하나, 10개면 별 소나기가 먼저 내려요.
+     가장 높은 희귀도가 연출을 정해요: 별이 떨어지는 동안 색이 한 단계씩 올라가고(흰 → 파랑 → 보라 → 금), 닿을 때 고리 · 빛기둥 · 빛살 · 번쩍임이 달라져요 */
+  gacha(res, tiers, done) {
+    this.endGacha(); const best = Math.max(...tiers), many = tiers.length > 1, bi = tiers.indexOf(best), lead = many ? .14 * (tiers.length - 1) + .55 : .15, fall = [1.0, 1.4, 2.1, 3.0][best];
+    const small = many ? tiers.filter((_, i) => i !== bi).map((tier, i, a) => { const u = a.length > 1 ? i / (a.length - 1) : .5, an = Math.PI * (.06 + .88 * u); return { tier, t0: .1 + i * .14, a: new T.Vector3(.7 + Math.random() * .7, 3.9 + Math.random() * .6, -3), b: new T.Vector3(Math.cos(an) * (i % 2 ? 1.25 : .85), .3, -.9 - Math.sin(an) * (i % 2 ? 1.5 : .8)), hit: false }; }) : [];
+    this.gm = { res, done, best, many, small, lead, fall, t1: lead + fall, hold: [.14, .34, .7, 1.25][best], ups: [[], [.45], [.3, .62], [.24, .5, .76]][best], tier: 0, landed: false, open: false, flashV: 0, shake: 0, sx: (Math.random() < .5 ? -1 : 1) * (.5 + Math.random() * .25), rg: [] };
+    this.gt = 0; this.setBg('night'); if (this.actor) this.actor.root.visible = false;
+  }
+  skipGacha() { const m = this.gm; if (!m) return; this.gt = Math.max(this.gt, m.landed ? m.t1 + m.hold : m.t1 - .04); }
+  endGacha() { this.gm = null; this.met.forEach(q => { q.s.material.opacity = q.c.material.opacity = 0; }); this.rings.forEach(r => { r.material.opacity = 0; }); this.pillar.material.opacity = 0; this.rays.visible = false; this.flash.material.opacity = 0; }
+  beat(k, b) { if (this.onBeat) this.onBeat(k, b); }
+  land(m) {
+    const b = m.best, hex = TIER_HEX[b], L = this.met[0]; this.setBg(['mint', 'blue', 'dream', 'gold'][b]); L.s.material.opacity = L.c.material.opacity = 0;
+    this.fx.emit(P.set(0, .5, 0), { n: [18, 36, 72, 120][b], colors: [hex, 0xffffff, 0xffe07a], speed: 2.2 + b * .7, up: 2.6 + b * .6, size: .1 + b * .015, life: .9 + b * .25, grav: 4 });
+    m.rg = [0, .16, .34, .52].slice(0, b + 1); m.flashV = [.14, .32, .62, 1.25][b]; m.shake = [0, .05, .15, .32][b]; this.pillar.material.color.set(hex); this.rings.forEach(r => r.material.color.set(hex)); this.rays.children.forEach((r, i) => r.material.color.set(b === 3 ? [0xffd65c, 0xfff2b8, 0xff9d3c][i % 3] : hex)); this.halo.material.color.set(hex); this.beat('land', b);
+  }
+  gachaTick(dt) {
+    const m = this.gm, g = (this.gt += dt), b = m.best, PI = Math.PI;
+    /* 10회: 작은 별들이 먼저 차례로 내려앉아 색으로 희귀도를 보여 줘요 */
+    m.small.forEach((q, i) => { const u = (g - q.t0) / .85, st = this.met[i + 1], hex = TIER_HEX[q.tier]; if (u <= 0) return; st.s.material.color.set(hex);
+      if (u < 1) { P.lerpVectors(q.a, q.b, u * u); P.y += Math.sin(u * PI) * .5; st.s.position.copy(P); st.c.position.copy(P); st.s.material.opacity = .95; st.c.material.opacity = 1; st.s.scale.setScalar(.9 + q.tier * .35); st.c.scale.setScalar(.3); this.fx.emit(P, { n: 1, colors: [hex, 0xffffff], speed: .4, up: .2, size: .06, life: .45, grav: 1, spread: .05 }); }
+      else { if (!q.hit) { q.hit = true; this.fx.emit(q.b, { n: 8 + q.tier * 6, colors: [hex, 0xffffff], speed: 1.4, up: 1.7, size: .07, life: .6, grav: 4 }); this.beat('tick', q.tier); } P.copy(q.b); P.y = .34 + Math.sin(g * 3 + i) * .07; st.s.position.copy(P); st.c.position.copy(P); st.s.material.opacity = m.open ? Math.max(0, st.s.material.opacity - dt * 1.5) : .85; st.c.material.opacity = st.s.material.opacity; st.s.scale.setScalar(.7 + q.tier * .32 + Math.sin(g * 5 + i) * .06); st.c.scale.setScalar(.22); } });
+    /* 가장 좋은 별: 떨어지면서 색이 한 단계씩 올라가요 */
+    if (g >= m.lead && !m.landed) {
+      const u = Math.min(1, (g - m.lead) / m.fall), L = this.met[0], e = b >= 2 ? u * u * (3 - 2 * u) : u * u, sp = (1 - u) * [.14, .2, .42, .56][b], an = u * 6.283 * [1, 1.25, 2, 3][b];   // 화면 위쪽에서 들어와 빙글 돌며 받침대로 내려와요(희귀할수록 크게, 여러 바퀴)
+      P.set(m.sx * (1 - e) + Math.sin(an) * sp, 3.05 + (.6 - 3.05) * e, -1.7 * (1 - e) + Math.cos(an) * sp * .6);
+      const tier = m.ups.filter(x => x <= u).length; if (tier > m.tier) { m.tier = tier; m.flashV = Math.max(m.flashV, tier === b ? .5 : .28); m.shake = Math.max(m.shake, .03 * tier); this.fx.emit(P, { n: 14 + tier * 8, colors: [TIER_HEX[tier], 0xffffff], speed: 2 + tier * .4, up: 1.5, size: .09, life: .6, grav: 2 }); this.beat('up', tier); }
+      const hex = TIER_HEX[m.tier]; L.s.position.copy(P); L.c.position.copy(P); L.s.material.color.set(hex); L.s.material.opacity = 1; L.c.material.opacity = 1; L.s.scale.setScalar(1.5 + m.tier * .65 + Math.sin(g * 30) * .12); L.c.scale.setScalar(.5 + m.tier * .12);
+      this.fx.emit(P, { n: 2 + m.tier, colors: [hex, 0xffffff, hex], speed: .35 + m.tier * .15, up: .5, size: .08 + m.tier * .02, life: .7 + m.tier * .15, grav: .5, spread: .1 });
+      this.halo.material.color.set(hex); this.halo.material.opacity = .25 + u * .5; this.halo.scale.setScalar(4 + u * 3);
+      if (u >= 1) { m.landed = true; this.land(m); }
+    }
+    if (m.landed) { const s = g - m.t1;
+      this.rings.forEach((r, i) => { const d = m.rg[i], k = d == null ? -1 : (s - d) / (.7 + b * .14); if (k <= 0 || k >= 1) { r.material.opacity = 0; return; } r.scale.setScalar(.4 + k * (2.6 + b * 1.2)); r.material.opacity = (1 - k) * .9; });
+      const pk = b >= 1 ? Math.max(0, 1 - s / (b >= 2 ? 2.2 + b * .6 : .75)) : 0; this.pillar.material.opacity = pk * (.5 + b * .16); this.pillar.scale.set((.9 + b * .7) * (1 + Math.sin(g * 22) * .06), 13, 1);
+      const rk = b >= 2 ? Math.min(1, s * 3) * Math.max(0, 1 - Math.max(0, s - (b === 3 ? 3.4 : 1.7)) / .8) : 0; this.rays.visible = rk > 0; this.rays.rotation.z += dt * (b === 3 ? .9 : .5); this.rays.children.forEach(r => { r.material.opacity = rk * (b === 3 ? .3 : .17); });
+      if (b === 3 && s < 2 && Math.random() < dt * 18) this.fx.emit(P.set((Math.random() - .5) * 1.8, .1, (Math.random() - .5) * .8), { n: 5, colors: [0xffd65c, 0xffffff, 0xff9d3c, 0xff8fd0, 0x8fd0ff], speed: 1, up: 5, size: .09, life: 1.1, grav: 3 });
+      if (!m.open && s >= m.hold) { m.open = true; this.put({ ...this.o, ...m.res, pose: 'happy' }); this.actor.root.scale.setScalar(.01); if (b >= 1) this.confetti(); m.done(); }
+      if (m.open && this.actor) { const k = Math.min(1, (s - m.hold) * 2.6), z = (1 - (1 - k) ** 3) * (1 + Math.sin(k * PI) * .14); this.actor.root.scale.setScalar(Math.max(.01, z * (this.actor.a ? this.actor.a.size || 1 : 1))); }
+      this.halo.material.opacity = .8; this.halo.scale.setScalar(6 + b);
+      if (s > m.hold + (b === 3 ? 4.4 : b === 2 ? 2.9 : 1.4)) { this.endGacha(); return; }
+    }
+    m.flashV = Math.max(0, m.flashV - dt * (m.landed && b === 3 ? .95 : 2.3)); this.flash.material.opacity = Math.min(1, m.flashV); m.shake = Math.max(0, m.shake - dt * .28);
+  }
   turn(dx) { this.drag += dx * .011; }
   confetti() { for (const x of [-.8, 0, .8]) this.burst.emit(new T.Vector3(x, 1.7, -.2), { n: 26, colors: [0xff6b5a, 0xffd166, 0x4fc3a1, 0x5aa9ff, 0xffffff], speed: 2, up: 3, size: .09, life: 1.8, grav: 3.2 }); }
   update(dt, t) {
-    const o = this.o || {}, c = this.camera, v = o.view || [.5, 5];
-    if (this.gm) { const G_ = this.gm, K = this.capsule; this.gt += dt; const g = this.gt; if (!G_.open) { const k = Math.min(1, g / 1.7); K.position.y = .52 + Math.max(0, 1.6 - g * 5); K.rotation.z = Math.sin(g * 24) * .16 * k * k; K.rotation.y = Math.sin(g * 7) * .2; K.scale.setScalar(1 + Math.sin(g * 24) * .03 * k); this.halo.material.color.set(G_.hex); this.halo.material.opacity = .3 + k * .7; this.halo.scale.setScalar(4 + k * 4);
-      if (g > 1.8) { G_.open = true; this.put({ ...o, ...G_.res, pose: 'happy' }); this.burst.emit(new T.Vector3(0, .7, 0), { n: 50, colors: [G_.hex, 0xffffff, 0xffe07a], speed: 3.4, up: 3.4, size: .12, life: 1.2 }); G_.done(); } }
-      else { const k = Math.min(1, (g - 1.8) * 2.4); K.top.position.set(0, k * 1.8, -k * 1.2); K.top.rotation.x = -k * 2.4; K.scale.setScalar(Math.max(.001, 1 - k)); if (k >= 1) K.visible = false; const s = 1 - (1 - k) ** 3; this.actor.root.scale.setScalar(Math.max(.01, s * (this.actor.a ? this.actor.a.size || 1 : 1))); if (k >= 1) { this.gm = null; } } }
-    else this.halo.scale.setScalar(5 + Math.sin(t * 1.4) * .3);
-    if (this.actor) { this.spin += this.drag; this.drag *= .88; this.actor.root.rotation.y = this.spin + (o.auto ? Math.sin(t * .6) * .35 : 0); this.actor.update(dt); }
-    this.stars.rotation.y = Math.sin(t * .2) * .1; this.stars.position.y = Math.sin(t * .7) * .06; this.burst.update(dt);
-    const dist = v[1], H = 2 * Math.tan(c.fov * Math.PI / 360) * dist, off = (v[0] - .5) * H; c.position.set(Math.sin(t * .3) * .12, .75 + off + .25, dist); c.lookAt(0, .5 + off, 0);
+    const o = this.o || {}, c = this.camera, v = o.view || [.5, 5], m = this.gm;
+    if (m) this.gachaTick(dt); else this.halo.scale.setScalar(5 + Math.sin(t * 1.4) * .3);
+    if (this.actor) { this.spin += this.drag; this.drag *= .88; this.sx = damp(this.sx, 0, 11, dt); this.actor.root.position.x = this.sx; this.actor.root.rotation.y = this.spin + (o.auto ? Math.sin(t * .6) * .35 : 0) - this.sx * .5; this.actor.update(dt); }
+    this.stars.rotation.y = Math.sin(t * .2) * .1; this.stars.position.y = Math.sin(t * .7) * .06; this.burst.update(dt); this.fx.update(dt);
+    const g = this.gm, sh = g ? g.shake : 0; this.zm = damp(this.zm, g && g.landed && g.best === 3 ? .86 : g && !g.landed && !g.many ? 1.12 : 1, 3, dt);
+    const dist = v[1] * this.zm, H = 2 * Math.tan(c.fov * Math.PI / 360) * dist, off = (v[0] - .5) * H; c.position.set(Math.sin(t * .3) * .12 + (Math.random() - .5) * sh, .75 + off + .25 + (Math.random() - .5) * sh, dist); c.lookAt(0, .5 + off, 0);
   }
 }

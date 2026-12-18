@@ -1,11 +1,21 @@
 /* S-01 홈(3D 방 · 돌봄 · 꾸미기 · 손님) · 친구 방 구경 · S-14 퀘스트와 출석 */
 import { $, bar, back, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast, wallet } from '../ui.js';
-import { S, MOCK, attend, attendedToday, bodyName, claimAll, claimQuest, curAnimal, dkey, feed, friendOf, markDaily, markGuide, planDays, questState, readyRewards, rewardText, save, spare } from '../state.js';
+import { S, MOCK, needExp, attend, attendedToday, bodyName, claimAll, claimQuest, curAnimal, dkey, feed, friendOf, markDaily, markGuide, planDays, questState, readyRewards, rewardText, save, spare } from '../state.js';
 import { ANIMAL, ATTEND, DAILY, FOODS, GUIDE, ITEM, ITEMS, SAY, THEME, THEMES, TITLES } from '../data.js';
 import { eng, showScene } from '../three/core.js';
 import { scenes, me, isNight } from '../scenes.js';
 import { setMood, sfx } from '../audio.js';
 
+/* 방 안의 입구: 문 = 운동 · 달력 = 기록 · 전화기 = 친구 */
+const SPOTS = [['door', '운동', 'dumbbell'], ['calendar', '기록', 'cal'], ['phone', '친구', 'phone']], SPOT_GO = { door: 'story', calendar: 'workout', phone: 'multi' };
+const USE_SAY = { bed: '쿨쿨… 5분만 더…', sofa: '역시 소파가 최고야~', desk: '운동 계획 짜는 중!', treadmill: '헛둘, 헛둘!', cattower: '여기가 제일 높아!', gymball: '통통, 균형 잡기!', cushion: '폭신폭신~', mat: '하나, 둘, 셋…!', bag: '원투, 원투!', mirror: '오늘도 멋진걸?', rack: '으쌰, 번쩍!', kettle: '으쌰!', fridge: '뭐 먹을 거 없나…', campfire: '따뜻하다~', aquarium: '안녕, 물고기야!', trophy: '내가 1등!', shelf: '무슨 책 읽을까?' };
+/* 상단 상태 카드: 프로필 · 레벨과 경험치 · 재화 · 포만감과 친밀도를 한 장에 */
+function cardHtml() {
+  const need = needExp(S.lv), chip = (k, v, n) => `<button data-a="cur-info" data-v="${k}" aria-label="${n} ${v}">${cur(k)}<b>${fmt(v)}</b><i>+</i></button>`;
+  return `<header class="hm-card"><button class="hm-me" data-a="tab" data-v="settings" aria-label="내 정보 열기"><span class="av">${th('a', S.animal + ':' + me().skin)}<i>Lv.${S.lv}</i></span><span class="hm-id"><b>${esc(S.name)}</b><small>${TITLES.find(t => t.id === S.title).name} · ${bodyName()} 체형</small><span class="hm-exp">${bar(S.exp, need, 'blue')}<em>${fmt(S.exp)} / ${fmt(need)}</em></span></span></button>
+    <div class="hm-cur">${chip('coin', S.coin, '코인')}${chip('cloud', S.cloud, '구름담요')}</div>
+    <div class="hm-st"><div class="fu"><i>${ic('bowl')}</i><span>포만감</span>${bar(S.full, 100, 'gold')}<b id="g-full">${S.full}</b></div><div class="bo"><i>${cur('bond')}</i><span>친밀도</span>${bar(S.bond, 100, 'pink')}<b>${S.bond}</b></div></div></header>`;
+}
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 let fab = false, care = false, edit = false, sel = null, say = '', sayT = 0, box = 'item', seenGuest = false;
 const GUESTS = ['fox', 'penguin', 'duck', 'koala', 'deer', 'otter', 'owl', 'panda'];
@@ -13,8 +23,8 @@ const speak = (list, t = 4) => { say = typeof list === 'string' ? list : pickOne
 
 screen('home', {
   code: 'S-01', title: '홈 (3D 방)', over: true, tab: 'home', cls: 'home', hideTab: () => edit,
-  html: () => edit ? editHtml() : `<div class="hm-top"><button class="lvchip" data-a="tab" data-v="settings" aria-label="내 정보 열기"><span class="av">${th('a', S.animal + ':' + me().skin)}</span><span><b>Lv.${S.lv} ${esc(S.name)}</b><small>${TITLES.find(t => t.id === S.title).name} · ${bodyName()} 체형</small></span></button>${wallet()}</div>
-    <div class="hm-g"><div><span>포만감</span>${bar(S.full, 100, 'gold')}<b id="g-full">${S.full}</b></div><div><span>친밀도</span>${bar(S.bond, 100, 'pink')}<b>${S.bond}</b></div></div>
+  html: () => edit ? editHtml() : `${cardHtml()}
+    ${SPOTS.map(([id, n, i]) => `<button class="spot" id="sp-${id}" data-a="spot" data-v="${id}" hidden>${ic(i)}<span>${n}</span></button>`).join('')}
     <div id="say" class="bubble small" ${say ? '' : 'hidden'}>${esc(say)}</div><button id="gst" class="gst" data-a="guest" hidden>${ic('gift')}<span>손님</span></button>
     ${care ? careHtml() : ''}
     ${readyRewards().length && !care ? `<button class="claim" data-a="claim-all">${ic('gift')}모아 받기 <b>${readyRewards().length}</b></button>` : ''}
@@ -24,7 +34,7 @@ screen('home', {
     setMood('home'); const R = scenes.room;
     if (!seenGuest || Math.random() < .35) { if (!S.guest) S.guest = pickOne(GUESTS.filter(g => g !== S.animal)); seenGuest = true; }
     showScene(R, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight(), items: S.room.items, guest: S.guest, pose: p.welcome ? 'happy' : null });
-    R.onTap = w => { if (edit) return; if (w === 'animal') { care = true; fab = false; R.react('wave', 1.4); sfx('meow'); draw(); } else if (w === 'guest') greet(); else if (care || fab) { care = fab = false; draw(); } };
+    R.onTap = (w, a) => { if (edit) return; if (w === 'animal') { care = true; fab = false; R.react('wave', 1.4); sfx('meow'); draw(); } else if (w === 'guest') greet(); else if (w === 'door-open') sfx('pop'); else if (SPOT_GO[w]) { sfx('good'); go(SPOT_GO[w]); } else if (w === 'use') { if (USE_SAY[a]) speak(USE_SAY[a], 5); } else if (care || fab) { care = fab = false; draw(); } };
     R.onSelect = it => { sel = it; if (edit) draw(); }; R.onMoved = () => { save(); if (edit) draw(); }; R.onBlocked = () => toast('다른 물건과 겹쳐요');
     speak(p.welcome ? SAY.happy : S.full < 25 ? SAY.hungry : planDays().includes(new Date().getDay()) ? SAY.idle : SAY.rest, 6); eng.after = follow; if (S.guest) tabbar();
     if (p.edit) { startEdit(); } if (p.welcome) setTimeout(() => toast('튜토리얼 끝! 이제 마음껏 돌아다녀요'), 500);
@@ -35,7 +45,9 @@ function follow(dt) { // 말풍선과 손님 단추가 동물을 따라다녀요
   scenes.room.care = care;
   const R = scenes.room, b = $('#say'); sayT -= dt; if (sayT <= 0) { if (say) { say = ''; sayT = 5 + Math.random() * 6; } else if (!edit) speak(S.full < 25 ? SAY.hungry : SAY.idle); }
   if (b) b.hidden = !say || fab;
-  if (b && say) { const p = R.headPos(), w = b.offsetWidth / 2 + 10; b.style.transform = `translate(${Math.max(w, Math.min(eng.w - w, p.x))}px, ${Math.max(150, p.y - 8)}px) translate(-50%, -100%)`; }
+  if (b && say) { const p = R.headPos(), w = b.offsetWidth / 2 + 10; b.style.transform = `translate(${Math.max(w, Math.min(eng.w - w, p.x))}px, ${Math.max(186, p.y - 8)}px) translate(-50%, -100%)`; }
+  const offN = { l: 0, r: 0 };   // 화면 밖 입구는 가장자리에 차례로 세워서 서로 겹치지 않게 해요
+  for (const [id] of SPOTS) { const el = $('#sp-' + id); if (!el) continue; const q = !care && !fab && !edit && R.spot(id); el.hidden = !q; if (!q) continue; const side = q.x < 44 ? 'l' : q.x > eng.w - 44 ? 'r' : '', off = side ? ' off ' + side : ''; if (el.dataset.o !== off) { el.dataset.o = off; el.className = 'spot' + off; } el.style.transform = side ? `translate(${side === 'l' ? 40 : eng.w - 40}px, ${252 + offN[side]++ * 44}px) translate(-50%, -50%)` : `translate(${Math.max(44, Math.min(eng.w - 44, q.x))}px, ${Math.max(178, Math.min(eng.h - 150, q.y))}px) translate(-50%, -100%)`; }
   const g = $('#gst'), q = R.guestPos(); if (g) { g.hidden = !q || care || edit; if (q) g.style.transform = `translate(${Math.max(34, q.x)}px, ${q.y - 6}px) translate(-50%, -100%)`; }
 }
 function greet() {
@@ -49,11 +61,11 @@ function careHtml() {
     <div class="row care-b"><button class="btn sm white grow" data-a="pet">쓰다듬기</button><button class="btn sm white grow" data-a="ball">놀아주기</button><button class="btn sm grow" data-a="tab" data-v="chars">대표 바꾸기</button></div></section>`;
 }
 on({
-  fab: () => { fab = !fab; draw(); }, 'care-x': () => { care = false; draw(); }, guest: greet,
-  feed: v => { if (!S.foods[v]) { modal({ title: '먹이가 없어요', body: '상점 인테리어의 먹이 칸에서 살 수 있어요.', btns: [{ t: '닫기', c: 'white' }, { t: '먹이 사러 가기', f: () => go('interior', { cat: 'food' }) }] }); return; } if (S.full >= 100) { speak('배불러서 더는 못 먹어!'); return; } feed(v); speak('냠냠…', 3); scenes.room.feedAt(() => { speak(SAY.fed); sfx('good'); }); draw(); },
+  fab: () => { fab = !fab; draw(); }, spot: v => { if (scenes.room.visit(v)) { sfx('tap'); speak({ door: '운동하러 가자!', calendar: '기록 보러 갈까?', phone: '친구한테 전화해 볼까?' }[v], 3); } }, 'care-x': () => { care = false; draw(); }, guest: greet,
+  feed: v => { if (!S.foods[v]) { modal({ title: '먹이가 없어요', body: '상점 교환소의 먹이 칸에서 살 수 있어요.', btns: [{ t: '닫기', c: 'white' }, { t: '먹이 사러 가기', f: () => go('interior', { cat: 'food' }) }] }); return; } if (S.full >= 100) { speak('배불러서 더는 못 먹어!'); return; } feed(v); speak('냠냠…', 3); scenes.room.feedAt(() => { speak(SAY.fed); sfx('good'); }); draw(); },
   pet: () => { scenes.room.react('pet', 2); speak(SAY.pet); sfx('meow'); }, ball: () => { scenes.room.react('ball', 3.4); speak(SAY.ball); sfx('jump'); },
   'claim-all': () => { const r = claimAll(); if (!r.n) return; sfx('win'); draw(); modal({ title: `보상 ${r.n}개를 받았어요`, body: `<div class="rws">${r.coin ? `<div class="rw">${cur('coin')}<span>코인</span><b>+${r.coin}</b></div>` : ''}${r.cloud ? `<div class="rw">${cur('cloud')}<span>구름담요</span><b>+${r.cloud}</b></div>` : ''}${r.exp ? `<div class="rw">${cur('exp')}<span>경험치</span><b>+${r.exp}</b></div>` : ''}</div>`, btns: [{ t: '좋아요' }] }); redrawSheet(); },
-  short: v => { fab = false; ({ today: todaySheet, weight: () => go('body', { add: 1 }), quest: () => go('quest'), diary: () => go('journal'), deco: startEdit, dex: () => go('dex') })[v](); if (v === 'today') draw(); },
+  short: v => { fab = false; ({ today: todaySheet, weight: () => go('body', { add: 1 }), quest: () => go('quest'), diary: () => go('day', { focus: 'jr' }), deco: startEdit, dex: () => go('dex') })[v](); if (v === 'today') draw(); },
 });
 /* 오늘 할 일: 홈에서 한눈에 보고 바로 받기 (HM-12) */
 function todaySheet() {
@@ -74,7 +86,7 @@ on({
   'ed-done': () => { edit = false; sel = null; scenes.room.setEdit(false); sayT = 0; save(); draw(); toast('방을 저장했어요'); speak('와, 방이 멋져졌어!'); },
   'ed-tab': v => { box = v; draw(); }, 'ed-turn': () => { scenes.room.turnSel(); if (!scenes.room.valid(sel)) { for (let i = 0; i < 7 && !scenes.room.valid(sel); i++) scenes.room.turnSel(); } save(); },
   'ed-put': () => { const it = sel; S.room.items = S.room.items.filter(d => d !== it.d); scenes.room.remove(it); sel = null; save(); edDraw(); },
-  'ed-add': v => { const d = { id: v, x: 0, z: .9, r: 0 }; S.room.items.push(d); if (!scenes.room.add(d)) { S.room.items.pop(); scenes.room.remove(sel); sel = null; toast('놓을 자리가 없어요. 물건을 조금 치워 주세요'); } else { sfx('good'); markGuide('g-deco'); } save(); edDraw(); },
+  'ed-add': v => { const d = { id: v, x: +(scenes.room.cx || 0).toFixed(2), z: .6, r: 0 }; S.room.items.push(d); if (!scenes.room.add(d)) { S.room.items.pop(); scenes.room.remove(sel); sel = null; toast('놓을 자리가 없어요. 물건을 조금 치워 주세요'); } else { sfx('good'); markGuide('g-deco'); } save(); edDraw(); },
   'ed-shop': () => go('interior'),
   'ed-theme': v => { const t = THEME[v]; if (!S.themes.includes(v)) { modal({ pic: th('t', v), title: t.name, body: `아직 없는 테마예요. 코인 ${fmt(t.price)}개에 살 수 있어요.`, btns: [{ t: '닫기', c: 'white' }, { t: '상점으로', f: () => go('interior', { cat: 'theme' }) }] }); return; } S.room.theme = v; save(); scenes.room.build(v, MOCK.weather, isNight()); scenes.room.lampOn(); sfx('good'); edDraw(); },
 });
@@ -88,7 +100,7 @@ screen('visit', {
   html: ({ id }) => { const f = friendOf(id) || S.friends[0]; return `<div class="hm-top"><div class="row"><button class="back" data-a="back" aria-label="뒤로">${ic('back')}</button><div class="vs-n"><b>${esc(f.name)}의 방</b><small>Lv.${f.lv} · ${ANIMAL[f.animal].name}</small></div></div></div><div id="say" class="bubble small" hidden></div><div class="vs-b"><button class="btn white" data-a="vs-hi">인사하기</button><button class="btn" data-a="duel-req" data-v="${f.id}">대결 신청</button></div>`; },
   enter({ id }) {
     const f = V = friendOf(id) || S.friends[0], n = f.id.charCodeAt(1) + f.lv, all = ['sofa', 'desk', 'cattower', 'bed', 'shelf', 'rack', 'bag', 'treadmill'], pr = ['plant', 'gymball', 'cactus', 'campfire', 'lamp', 'flower', 'trophy']; setMood('home');
-    const items = [{ id: 'rug', x: 0, z: 1.1, r: 0 }, { id: all[n % 8], x: -1.1, z: -1.4, r: .3 }, { id: all[(n + 3) % 8], x: 1.15, z: -1.2, r: -.4 }, { id: pr[n % 7], x: -1.7, z: .1, r: 0 }, { id: pr[(n + 2) % 7], x: 1.65, z: .5, r: 0 }];
+    const items = [{ id: 'rug', x: 0, z: 1, r: 0 }, { id: all[n % 8], x: -1.5, z: -2.3, r: 0 }, { id: all[(n + 3) % 8], x: 1.2, z: -2.3, r: 0 }, { id: all[(n + 5) % 8], x: -4.1, z: -2.1, r: 0 }, { id: all[(n + 6) % 8], x: 4.3, z: -1.4, r: -.5 }, { id: pr[n % 7], x: -2.9, z: -.6, r: 0 }, { id: pr[(n + 2) % 7], x: 2.6, z: .6, r: 0 }, { id: pr[(n + 4) % 7], x: -.3, z: -2.9, r: 0 }];
     say = `어서 와, ${S.name}!`; sayT = 6; showScene(scenes.room, { theme: f.theme, weather: MOCK.weather, night: isNight(), items, animal: f.animal, skin: f.skin, body: 0, guest: S.animal, friend: true, pose: 'wave' }); eng.after = dt => { follow(dt); if (sayT <= 0) { say = ''; sayT = 99; } }; const b = $('#say'); b.textContent = say; b.hidden = false; markDaily('d-visit'); save();
   },
   leave() { eng.after = null; },

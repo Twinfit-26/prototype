@@ -19,7 +19,7 @@ export function loadCat() {
 }
 const key = o => o.name.replace(/[._]/g, '');
 const CLIP = { idle: 'idle', walk: 'walk', run: 'run', squat: 'squat', jack: 'jumping_jack', happy: 'happy', wave: 'wave', sit: 'sit', sleep: 'sleep', eat: 'eat', ball: 'play_ball', pet: 'pet_react', beg: 'beg' };
-const PERIOD = { idle: 2.2, walk: .62, run: .46, happy: .9, wave: 1.6, sleep: 3.4, sit: 2.6, eat: 1.4, plank: 1.6, guard: 1, cheer: .9, sad: 2.4, stretch: 2 };
+const PERIOD = { idle: 2.2, walk: .62, run: .46, happy: .9, wave: 1.6, sleep: 3.4, sit: 2.6, eat: 1.4, plank: 1.6, guard: 1, cheer: .9, sad: 2.4, stretch: 2, chair: 2.6, type: 1.1, lie: 3.6, flop: 2.6 };
 const XA = new T.Vector3(1, 0, 0), ZA = new T.Vector3(0, 0, 1), qa = new T.Quaternion(), qp = new T.Quaternion(), qr = new T.Quaternion(), qt = new T.Quaternion(), ax = new T.Vector3();
 const ZERO = [0, 0];
 
@@ -62,6 +62,8 @@ class Actor {
     this.shadow.material.opacity = clamp(.36 - o.y * .25, .08, .36);
   }
   setBody() {}
+  get hip() { return .155; }
+  get thigh() { return .1; }
   /* 카메라 랜드마크 33점을 따라 해요. 뼈대가 있는 캐릭터만 할 수 있어요 */
   follow() { return false; }
   dispose() { this.root.removeFromParent(); this.shadow.material.dispose(); }
@@ -80,6 +82,8 @@ class Cat extends Actor {
     m.traverse(o => { if (o.isBone) this.b[key(o)] = o; if (o.isMesh) { o.material = mat; o.castShadow = true; o.frustumCulled = false; this.sk = o; } });
     this.mx = new T.AnimationMixer(m); this.act = {}; this.mat = mat; this.m = m; this.setBody(body); this.clip('idle');
   }
+  get hip() { return catSrc.rest.thighL.p.y; }
+  get thigh() { return catSrc.rest.shinL.p.distanceTo(catSrc.rest.thighL.p); }
   setBody(v) { const d = this.sk.morphTargetDictionary || {}, f = this.sk.morphTargetInfluences; if (!f) return; if (d.fat != null) f[d.fat] = Math.max(0, v); if (d.thin != null) f[d.thin] = Math.max(0, -v); }
   clip(name, still) {
     const real = CLIP[name], c = real || 'idle';

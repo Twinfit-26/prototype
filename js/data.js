@@ -106,8 +106,9 @@ export const GLOBAL_RANK = {
 /* ---------- 방: 가구 · 소품 · 테마 · 먹이 ---------- */
 const I = (id, name, cat, price, size) => ({ id, name, cat, price, size });
 export const ITEMS = [
-  I('sofa', '폭신 소파', 'furniture', 300, [1.5, .8]), I('desk', '원목 책상', 'furniture', 450, [1.3, .7]), I('treadmill', '러닝머신', 'furniture', 800, [.8, 1.5]), I('cattower', '캣타워', 'furniture', 600, [.9, .9]),
+  I('sofa', '폭신 소파', 'furniture', 300, [1.5, .8]), I('desk', '원목 책상과 의자', 'furniture', 450, [1.3, 1.3]), I('treadmill', '러닝머신', 'furniture', 800, [.8, 1.5]), I('cattower', '캣타워', 'furniture', 600, [.9, .9]),
   I('bed', '구름 침대', 'furniture', 520, [1.3, 1.8]), I('shelf', '책장', 'furniture', 380, [1.1, .45]), I('rack', '덤벨 거치대', 'furniture', 420, [1.2, .5]), I('bag', '샌드백', 'furniture', 560, [.7, .7]), I('fridge', '미니 냉장고', 'furniture', 480, [.7, .65]), I('mirror', '전신 거울', 'furniture', 260, [.7, .4]),
+  { ...I('calendar', '벽걸이 달력', 'prop', 80, [.7, .12]), basic: 1 }, { ...I('phone', '협탁 전화기', 'prop', 150, [.62, .5]), basic: 1 },
   I('cushion', '쿠션', 'prop', 120, [.7, .7]), I('plant', '화분', 'prop', 90, [.5, .5]), I('lamp', '스탠드 조명', 'prop', 180, [.45, .45]), I('gymball', '짐볼', 'prop', 150, [.75, .75]), I('mat', '요가 매트', 'prop', 140, [.8, 1.7]), I('kettle', '케틀벨', 'prop', 110, [.4, .4]), I('cactus', '선인장', 'prop', 100, [.4, .4]), I('aquarium', '어항', 'prop', 320, [.7, .45]), I('campfire', '모닥불 무드등', 'prop', 350, [.7, .7]), I('trophy', '트로피', 'prop', 500, [.4, .4]), I('rug', '둥근 러그', 'prop', 200, [1.9, 1.9]), I('flower', '장미 꽃병', 'prop', 130, [.35, .35]),
 ];
 export const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
@@ -125,15 +126,16 @@ export const FOOD = Object.fromEntries(FOODS.map(f => [f.id, f]));
 
 /* ---------- 뽑기 ---------- */
 export const BANNERS = [
-  { id: 'lim-char', tab: '한정 캐릭', kind: 'char', limited: true, name: '유니콘', target: 'unicorn', until: '12/31', coin: 300, cloud: 15 },
-  { id: 'lim-skin', tab: '한정 스킨', kind: 'skin', limited: true, name: '헬냥이 별밤 털', target: 'cat:night', until: '12/31', coin: 300, cloud: 15 },
-  { id: 'nor-char', tab: '일반 캐릭', kind: 'char', name: '동물 친구들', show: 'wolf', coin: 200, cloud: 10 },
-  { id: 'nor-skin', tab: '일반 스킨', kind: 'skin', name: '털색 모음', show: 'cat:mint', coin: 200, cloud: 10 },
+  { id: 'lim-char', tab: '한정 캐릭터', kind: 'char', limited: true, name: '유니콘', target: 'unicorn', until: '12/31', cur: 'cloud', price: 15 },
+  { id: 'lim-skin', tab: '한정 스킨', kind: 'skin', limited: true, name: '헬냥이 별밤 털', target: 'cat:night', until: '12/31', cur: 'cloud', price: 15 },
+  { id: 'nor-char', tab: '일반 캐릭터', kind: 'char', name: '동물 친구들', show: 'wolf', cur: 'coin', price: 200 },
+  { id: 'nor-skin', tab: '일반 스킨', kind: 'skin', name: '털색 모음', show: 'cat:mint', cur: 'coin', price: 200 },
 ];
 export const SKINS = ANIMALS.flatMap(a => (a.skins || []).map(s => ({ ...s, key: `${a.id}:${s.id}`, animal: a.id, full: `${a.name} ${s.name}` })));
 export const SKIN = Object.fromEntries(SKINS.map(s => [s.key, s]));
 
 /* ---------- 충전 상품 (목업: 실제 결제 없음, 가격은 예시) ---------- */
+export const CLOUD_COIN = 20;        // 구름담요 1개 → 코인 20 (재화 충전의 교환)
 export const PRODUCTS = [
   { id: 'c1', name: '구름담요 30', cloud: 30, won: '1,500원' }, { id: 'c2', name: '구름담요 110', cloud: 110, won: '5,500원', tag: '+10%' }, { id: 'c3', name: '구름담요 360', cloud: 360, won: '15,000원', tag: '+20%' },
   { id: 'k1', name: '코인 500', coin: 500, won: '1,500원' }, { id: 'k2', name: '코인 2,000', coin: 2000, won: '5,000원', tag: '+33%' },
@@ -141,8 +143,8 @@ export const PRODUCTS = [
 
 /* ---------- 퀘스트 · 출석 · 칭호 ---------- */
 export const DAILY = [
-  { id: 'd-ex', name: '운동 1판 하기', go: 'story', coin: 20, exp: 40 }, { id: 'd-body', name: '몸 기록 남기기', go: 'body', coin: 10, exp: 20 },
-  { id: 'd-journal', name: '회고록 쓰기', go: 'journal', coin: 10, exp: 20 }, { id: 'd-visit', name: '친구 방 구경하기', go: 'friends', coin: 10, exp: 20 },
+  { id: 'd-ex', name: '운동 1판 하기', go: 'story', coin: 20, exp: 40 }, { id: 'd-body', name: '몸 기록 남기기', go: 'day', coin: 10, exp: 20 },
+  { id: 'd-journal', name: '회고록 쓰기', go: 'day', coin: 10, exp: 20 }, { id: 'd-visit', name: '친구 방 구경하기', go: 'friends', coin: 10, exp: 20 },
 ];
 export const GUIDE = [
   { id: 'g-story', name: '스토리 1-1 깨기', go: 'story', coin: 50, exp: 50 }, { id: 'g-feed', name: '대표 동물에게 먹이 주기', go: 'home', coin: 30, exp: 20 }, { id: 'g-deco', name: '방에 가구 놓기', go: 'home', coin: 30, exp: 20 },

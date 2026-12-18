@@ -51,12 +51,16 @@ export const POSES = {
   eat: p => ({ lean: .25 + .12 * S(p * 4 * PI), aL: [1.5, -.1], aR: [1.5, -.1], hx: .15 }),
   hit: p => { const k = up(p); return { lean: -.6 * k, y: .12 * k, aL: [1.2 * k, 1.4 * k], aR: [1.2 * k, 1.4 * k], lL: [.7 * k, .2], lR: [.5 * k, .2], twist: .5 * k }; },
   guard: p => ({ sq: .84 + .01 * S(p * 4 * PI), lean: .1, aL: [1.9, -.15], aR: [1.9, -.15], lL: [.2, .3], lR: [-.2, .3] }),
+  chair: p => ({ lL: [1.5, .14], lR: [1.5, .14], aL: [.45, .1], aR: [.45, .1], hx: .03 * S(p * 2 * PI), sq: 1 + .008 * S(p * 2 * PI) }),
+  type: p => { const s = S(p * 4 * PI); return { lL: [1.5, .12], lR: [1.5, .12], lean: .14, aL: [1.05 + .12 * s, .02], aR: [1.05 - .12 * s, .02], hx: .16 }; },
+  lie: p => ({ pitch: -1.5, y: .2, sq: 1 + .02 * S(p * 2 * PI), aL: [.1, .2], aR: [.1, .2], lL: [0, .08], lR: [0, .08], hx: -.1 }),
+  flop: p => ({ lL: [1.45, .28], lR: [1.45, .28], aL: [.5, .2], aR: [.5, .2], sq: 1 + .01 * S(p * 2 * PI), tilt: .03 * S(p * 2 * PI) }),
   cheer: p => { const k = Math.abs(S(p * 2 * PI)); return { y: .1 * k, aL: [.2, 2.8], aR: [.2, .3], twist: .15 * S(p * 2 * PI) }; },
 };
 /* 관절 굽힘은 여기서 한꺼번에 정해요 */
 const PLANT = new Set(['idle', 'squat', 'duck', 'lunge', 'sideLunge', 'punch', 'hook', 'upper', 'twist', 'guard', 'press', 'raise', 'front', 'bend', 'hinge', 'row', 'clap', 'stretch', 'wave', 'sad', 'circle', 'swim']);
-const ARM = { punch: a => a[1] > .3 ? 1.7 : Math.max(0, 1.5 - (a[0] - 1) * 2.5), hook: a => a[1] === .5 ? 1.7 : 1.1, upper: a => a[1] > .3 ? 1.7 : 1.5, guard: () => 1.6, run: () => 1.3, knee: a => a[0] > 0 ? 1.2 * a[0] : .5, butt: () => 1.3, kick: () => 1.4, sideKick: () => 1.1, row: a => Math.max(0, 1.3 - a[0]) * .8, pushup: a => Math.max(0, a[1] - .15) * 1.6, twist: () => 1, sit: () => .6, sleep: () => .9, eat: () => .7, skate: () => .8 };
-const KNEE = { run: l => .35 + Math.max(0, l) * .9 + Math.max(0, -l) * .8, walk: l => Math.max(0, l) * .9, knee: l => l * 1.1, climber: l => l * 1.2, tuck: l => l * 1.3, jump: l => l * 1.2, jumpPose: l => l * 1.3, situp: l => l * 1.4, bridge: l => l * 1.5, crawl: l => l * 1.6, balance: l => Math.max(0, -l) * .3, hit: l => l * .8 };
+const ARM = { punch: a => a[1] > .3 ? 1.7 : Math.max(0, 1.5 - (a[0] - 1) * 2.5), hook: a => a[1] === .5 ? 1.7 : 1.1, upper: a => a[1] > .3 ? 1.7 : 1.5, guard: () => 1.6, run: () => 1.3, knee: a => a[0] > 0 ? 1.2 * a[0] : .5, butt: () => 1.3, kick: () => 1.4, sideKick: () => 1.1, row: a => Math.max(0, 1.3 - a[0]) * .8, pushup: a => Math.max(0, a[1] - .15) * 1.6, twist: () => 1, sit: () => .6, chair: () => .5, type: () => 1.05, flop: () => .4, lie: () => .2, sleep: () => .9, eat: () => .7, skate: () => .8 };
+const KNEE = { chair: () => 1.5, type: () => 1.5, run: l => .35 + Math.max(0, l) * .9 + Math.max(0, -l) * .8, walk: l => Math.max(0, l) * .9, knee: l => l * 1.1, climber: l => l * 1.2, tuck: l => l * 1.3, jump: l => l * 1.2, jumpPose: l => l * 1.3, situp: l => l * 1.4, bridge: l => l * 1.5, crawl: l => l * 1.6, balance: l => Math.max(0, -l) * .3, hit: l => l * .8 };
 export const pose = (name, p) => {
   const q = (POSES[name] || POSES.idle)(p), z = [0, 0], A = ARM[name], K = KNEE[name]; if (name === 'burpee') return p < .3 ? pose('squat', p / .6) : p < .62 ? pose('pushup', (p - .3) / .32) : pose('jump', (p - .62) / .38);
   const o = { ...q, eL: A ? A(q.aL || z) : .12, eR: A ? A(q.aR || z) : .12, kL: K ? K((q.lL || z)[0]) : 0, kR: K ? K((q.lR || z)[0]) : 0, pl: PLANT.has(name) ? 1 : 0 };

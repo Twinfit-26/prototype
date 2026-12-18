@@ -1,4 +1,5 @@
-/* 스토리 발판 길: 아래로 스크롤하면 카메라가 길을 따라 내려가요 (1-1 → 1-10 보스 → 트로피 → 챕터 2) */
+/* 스토리 발판 길: 아래로 스크롤하면 카메라가 길을 따라 내려가요 (1-1 → 1-10 보스 → 트로피 → 챕터 2)
+   발판을 고르면 동물이 그 자리로 뛰어가고, 밖의 날씨(맑음·비·눈)와 낮·밤이 그대로 보여요 */
 import { T, G, Kit, VC, Burst, clay, damp, glow, jitter, lights, mesh, rnd, toScreen } from './core.js';
 import { THEMES3D, tree, pine, palm, rock, bush, tuft, flower, mushroom, lantern, catStatue, parasol, campfire, arch, mix, sea } from './nature.js';
 import { makeActor } from './actors.js';
@@ -32,7 +33,25 @@ function land(c) {
 
 export class MapScene {
   constructor() {
-    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(32, .5, 2, 90); this.scene.background = new T.Color(0x9bd456); this.scene.fog = new T.Fog(0xcdeedd, 26, 50); this.L = lights(this.scene, { sunI: 2.7, hemiI: 1.6, sky: 0xdff2ff, ground: 0x8aa85a, pos: [4, 11, 3], area: 8 }); this.z = 0; this.zT = 0; this.burst = new Burst(this.scene, 40); this.pads = []; this.ready = false;
+    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(32, .5, 2, 90); this.scene.background = new T.Color(0x9bd456); this.scene.fog = new T.Fog(0xcdeedd, 26, 50); this.L = lights(this.scene, { sunI: 2.7, hemiI: 1.6, sky: 0xdff2ff, ground: 0x8aa85a, pos: [4, 11, 3], area: 8 }); this.z = 0; this.zT = 0; this.burst = new Burst(this.scene, 40); this.pads = []; this.ready = false; this.at = 0; this.path = []; this.ry = .15;
+    /* 비·눈: 카메라 앞에 붙어서 떨어져요 */
+    this.scene.add(this.camera); this.fall = new T.InstancedMesh(G.plane(), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false, fog: false }), 90); this.fall.frustumCulled = false; this.fall.visible = false; this.fall.renderOrder = 5; this.camera.add(this.fall); this.fp = Array.from({ length: 90 }, () => [Math.random() * 2 - 1, Math.random(), Math.random(), .7 + Math.random() * .6]); this.o3 = new T.Object3D();
+    /* 밤: 등불 빛 · 반딧불 */
+    this.lamps = [[-1.9, 1.6], [1.95, 17], [1.9, 52], [-1.7, 67]].map(([x, z]) => { const l = new T.PointLight(0xffc878, 0, 9, 1.4); l.position.set(x, 1.5, z); const g = glow(0xffd58a, 2.6, 0); g.position.set(x, 1.3, z); this.scene.add(l, g); return { l, g }; });
+    this.flies = Array.from({ length: 16 }, (_, i) => { const g = glow(0xe8ff9a, .34, 0); g.userData = { x: (Math.random() * 2 - 1) * 3.4, z: Math.random(), p: Math.random() * 6 + i }; this.scene.add(g); return g; });
+  }
+  /* 날씨와 낮·밤에 맞춰 하늘빛 · 안개 · 햇빛을 바꿔요 */
+  sky(weather = 'clear', night = false) {
+    const k = night ? 'n' : weather === 'clear' ? 'd' : weather === 'rain' ? 'r' : 's';
+    const q = { d: [0x9bd456, 0xcdeedd, 26, 50, 0xfff1d6, 2.7, 0xdff2ff, 0x8aa85a, 1.6], r: [0x7fa468, 0xa9bcc2, 18, 40, 0xdce6ee, 1.35, 0xc3d2dc, 0x6f8a5a, 1.45], s: [0xb4cfa6, 0xe4edf2, 17, 38, 0xf2f6ff, 1.7, 0xeef4ff, 0x9ab08a, 1.75], n: [0x16233f, 0x1c2c52, 16, 40, 0x93a8ff, 1.15, 0x5a6cc4, 0x1d2a44, 1.05] }[k];
+    this.scene.background.set(q[0]); this.scene.fog.color.set(q[1]); this.scene.fog.near = q[2]; this.scene.fog.far = q[3]; this.L.d.color.set(q[4]); this.L.d.intensity = q[5] * (night && weather !== 'clear' ? .85 : 1); this.L.h.color.set(q[6]); this.L.h.groundColor.set(q[7]); this.L.h.intensity = q[8];
+    this.weather = weather; this.night = night; this.fall.visible = weather !== 'clear'; this.fall.material.opacity = weather === 'rain' ? .5 : .9;
+    this.lamps.forEach(({ l, g }) => { l.intensity = night ? 16 : 0; g.material.opacity = night ? .55 : 0; }); this.flies.forEach(g => { g.visible = night && weather === 'clear'; });
+  }
+  /* 고른 발판까지 길을 따라 뛰어가요 */
+  walkTo(k) {
+    if (!this.actor || k === this.at) return; const s = k > this.at ? 1 : -1, path = []; for (let i = this.at + s; i !== k + s; i += s) path.push(padPos(i));
+    this.path = path; this.spd = Math.max(6.5, path.length * GAP / 1.25); this.at = k; this.actor.play('run', { speed: 1.25 });
   }
   build() {
     if (this.ready) return; this.ready = true; for (const c of [0, 1]) this.scene.add(...land(c));
@@ -44,17 +63,24 @@ export class MapScene {
     this.chests = [0, 1].map(c => { const k = new Kit(), g = new T.Group(); k.add(G.rbox(.62, .3, .42, .05), 0x9a5a30, { p: [0, .16, 0] }).add(G.cyl(.21, .21, .62, 16), 0xb9703c, { p: [0, .31, 0], r: [0, 0, Math.PI / 2] }); for (const x of [-.2, .2]) k.add(G.rbox(.07, .32, .45, .02), 0xffc93d, { p: [x, .17, 0] }).add(G.cyl(.222, .222, .07, 16), 0xffc93d, { p: [x, .31, 0], r: [0, 0, Math.PI / 2] }); k.add(G.rbox(.12, .14, .05, .02), 0xffe07a, { p: [0, .29, .22] }); g.add(k.mesh(VC)); g.position.copy(CHEST(c)); this.scene.add(g); return g; });
     this.halo = glow(0x8fd0ff, 2.6, .55); this.scene.add(this.halo);
   }
-  /* o: {stars:{}, now:번호, chest:[열림여부], animal, skin, body} */
+  /* o: {stars:{}, now:번호, at:서 있을 발판, chest:[열림여부], animal, skin, body, weather, night} */
   enter(o) {
     this.build(); this.o = o; this.pads.forEach(p => { const st = o.stars[p.s.id] || 0, now = p.s.k === o.now; p.top.material = now ? this.mt.now : st ? this.mt.done : p.s.boss ? this.mt.boss : this.mt.lock; p.rim.material = now || st || p.s.boss ? this.mt.rim : this.mt.rimL; });
-    this.kings.forEach((m, c) => { m.root.visible = !o.stars[`${c + 1}-10`]; }); if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body); this.actor.root.scale.multiplyScalar(.92); const p = padPos(o.now); this.actor.root.position.set(p.x, .27, p.z); this.actor.root.rotation.y = .15; this.actor.play('wave'); this.scene.add(this.actor.root); this.halo.position.set(p.x, .5, p.z - .2);
+    this.kings.forEach((m, c) => { m.root.visible = !o.stars[`${c + 1}-10`]; }); if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body); this.actor.root.scale.multiplyScalar(.92); this.at = o.at ?? o.now; this.path = []; this.ry = .15; const p = padPos(this.at), n = padPos(o.now); this.actor.root.position.set(p.x, .27, p.z); this.actor.root.rotation.y = .15; this.actor.play('wave'); this.scene.add(this.actor.root); this.halo.position.set(n.x, .5, n.z - .2); this.sky(o.weather, !!o.night);
   }
   scrollTo(z, snap) { this.zT = z; if (snap) this.z = z; }
   screen(v) { return toScreen(v, this.camera); }
   update(dt, t) {
     this.z = damp(this.z, this.zT, 14, dt); const z = this.z, c = this.camera; c.position.set(Math.sin(t * .25) * .08, 17.8, z + 12.6); c.lookAt(0, 0, z - .5); this.L.d.position.set(4, 11, z + 3); this.L.d.target.position.set(0, 0, z - 1);
-    if (this.actor) { this.actor.update(dt); if (Math.random() < dt * .1) this.actor.play(this.actor.name === 'wave' ? 'idle' : 'wave'); }
+    if (this.actor) {
+      const A = this.actor, p = A.root.position;
+      if (this.path.length) { const q = this.path[0], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), st = this.spd * dt; if (d > .001) this.ry = Math.atan2(dx, dz); if (d <= st) { p.x = q.x; p.z = q.z; this.path.shift(); if (!this.path.length) { this.ry = .15; A.play('happy', { once: true, dur: .9, then: () => A.play('wave') }); this.burst.emit(p.clone().setY(.5), { n: 12, colors: [0xffffff, 0xffe58a, 0x9fd0ff], speed: 2.2, up: 2.4, size: .1, life: .6 }); } } else { p.x += dx / d * st; p.z += dz / d * st; } }
+      else if (Math.random() < dt * .1 && (A.name === 'wave' || A.name === 'idle')) A.play(A.name === 'wave' ? 'idle' : 'wave');
+      const w = (this.ry - A.root.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI; A.root.rotation.y += w * Math.min(1, dt * 12); A.update(dt);
+    }
+    if (this.fall.visible) { const rain = this.weather === 'rain'; this.fp.forEach((q, i) => { q[1] -= dt * (rain ? 1.5 : .2) * q[3]; if (q[1] < 0) { q[1] = 1; q[0] = Math.random() * 2 - 1; } this.o3.position.set(q[0] * 5 + (rain ? (1 - q[1]) * .6 : Math.sin(t * 1.3 + i) * .18), (q[1] - .5) * 9, -9 - q[2] * 6); this.o3.rotation.z = rain ? .07 : 0; this.o3.scale.set(rain ? .016 : .075, rain ? .5 : .075, 1); this.o3.updateMatrix(); this.fall.setMatrixAt(i, this.o3.matrix); }); this.fall.instanceMatrix.needsUpdate = true; }
+    if (this.night) { this.lamps.forEach(({ l }, i) => { l.intensity = 16 + Math.sin(t * 7 + i * 2) * 2.5; }); this.flies.forEach(g => { const u = g.userData; g.position.set(u.x + Math.sin(t * .6 + u.p) * .8, .7 + Math.sin(t * .9 + u.p * 2) * .35, z - 7 + u.z * 13 + Math.cos(t * .5 + u.p) * .6); g.material.opacity = g.visible ? .35 + Math.sin(t * 2.4 + u.p * 3) * .35 : 0; }); }
     [...this.mons, ...this.kings].forEach(m => { m.root.visible && Math.abs(m.root.position.z - z) < 12 && m.update(dt); }); this.chests.forEach((g, i) => { g.rotation.y = .3 + Math.sin(t * 2 + i) * .06; g.scale.setScalar(this.o && this.o.chest[i] === 'ready' ? 1 + Math.abs(Math.sin(t * 3)) * .12 : 1); }); this.tr.forEach(m => { m.rotation.y = t * .6; });
-    this.halo.material.opacity = .4 + Math.sin(t * 3) * .18; this.pads.forEach(p => { if (p.s.k === (this.o && this.o.now)) p.g.position.y = Math.abs(Math.sin(t * 2.2)) * .05; else p.g.position.y = 0; }); if (this.actor) this.actor.root.position.y = .27 + Math.abs(Math.sin(t * 2.2)) * .05; this.burst.update(dt);
+    this.halo.material.opacity = .4 + Math.sin(t * 3) * .18; this.pads.forEach(p => { if (p.s.k === (this.o && this.o.now)) p.g.position.y = Math.abs(Math.sin(t * 2.2)) * .05; else p.g.position.y = 0; }); if (this.actor) this.actor.root.position.y = .27 + (this.path.length ? Math.abs(Math.sin(t * 13)) * .16 : this.at === (this.o && this.o.now) ? Math.abs(Math.sin(t * 2.2)) * .05 : 0); this.burst.update(dt);
   }
 }
