@@ -1,10 +1,28 @@
 /* 자연 소품과 세계 테마(숲 · 노을 숲 · 해변). 달리기 코스 · 전투장 · 스테이지 지도가 같이 써요 */
 import { T, G, Kit, jitter, rnd, skyDome, cloud, lights, ray, glow, VC, VCC, curved, canvasTex } from './core.js';
+import { worldReady, geo } from './world.js';
 
 export const THEMES3D = {
-  forest: { sky: [0x3f93e6, 0xbfe6f7, 0xe6f4d8], fog: [0xc4e6ee, 26, 92], sun: 0xfff0cf, sunI: 2.9, hemiSky: 0xd6ecff, hemiGround: 0x7f9a55, hemiI: 1.55, grass: [0x4f9a3a, 0x9bd456], rock: [0x7d7668, 0xb9b09a], leaf: [[0x2f7d3c, 0x8fd14f], [0x3f8f3a, 0xb6e05a], [0x2b7a55, 0x79cf86]], slab: [0x8f948a, 0xa7aa9a, 0x9a9c8c, 0xb3b3a0], base: 0x5d6b4c, rays: 0xfff3c4, hill: [0x7fb79a, 0xb4dcc4] },
-  dusk: { sky: [0x5a4fb0, 0xff9e7a, 0xffd9a0], fog: [0xffb894, 24, 88], sun: 0xffc27a, sunI: 2.9, hemiSky: 0xffd3c2, hemiGround: 0x7a6a7a, hemiI: 1.4, grass: [0x6a8f3a, 0xe0c15a], rock: [0x7d6670, 0xd0a292], leaf: [[0xb0502f, 0xffb14f], [0xc46a2c, 0xffd067], [0x8f3f4a, 0xff9a6a]], slab: [0xa38f8a, 0xbba79a, 0xae9a90, 0xc7b4a4], base: 0x6b5a4c, rays: 0xffd39a, hill: [0xc98a94, 0xf2b7a0] },
-  beach: { sky: [0x2fa3ea, 0xb5ecf5, 0xfdf2d2], fog: [0xc9f0f4, 28, 96], sun: 0xfff3d8, sunI: 3, hemiSky: 0xd9f4ff, hemiGround: 0xd9b98a, hemiI: 1.6, grass: [0xe6c78c, 0xf9e6b8], rock: [0x8f8578, 0xd6c8ae], leaf: [[0x2f8f4a, 0x9be05a], [0x3a9a52, 0xb6e86a], [0x2f8f6a, 0x86dc8a]], slab: [0xc79a63, 0xd8ad75, 0xbf8f5a, 0xe2bb86], base: 0x7a5a3c, rays: 0xffffff, hill: [0x7fc4b0, 0xbfe6cf] },
+  forest: { sky: [0x5fb6f0, 0xa6dcf7, 0xe6f8f4], fog: [0xcfeaf2, 26, 92], sun: 0xfff1d6, sunI: 2.8, hemiSky: 0xdff2ff, hemiGround: 0x8aa85a, hemiI: 1.6, grass: [0x4f9a3a, 0x9bd456], rock: [0x7d7668, 0xb9b09a], leaf: [[0x2f7d3c, 0x8fd14f], [0x3f8f3a, 0xb6e05a], [0x2b7a55, 0x79cf86]], slab: [0x8f948a, 0xa7aa9a, 0x9a9c8c, 0xb3b3a0], base: 0x5d6b4c, rays: 0xfff3c4, hill: [0x7fb79a, 0xb4dcc4] },
+  /* 해 지기 직전: 해가 길 끝 왼쪽에 낮게 떠서(높이 24도) 그림자가 카메라 쪽으로 길게 와요. 그늘진 앞면은 하늘빛(hemi)과 카메라 쪽 옅은 빛(fill)이 받쳐 줘요 */
+  dusk: { sky: [0x6c62b4, 0xffa878, 0xffdcae], fog: [0xffc49c, 24, 88], sun: 0xffbe7c, sunI: 3.8, pos: [-5.5, 8, -17], bias: [-.0012, .08], hemiSky: 0xffd9cf, hemiGround: 0xa08078, hemiI: 1.8, fill: [0xffd8c4, 1.1, [3, 5, 9]], cloud: [0xffd8c4, 0xd98a8a], far: ['far_dusk', 0xffffff], sunAt: [-12, 7, -100, 44], grass: [0x6a8f3a, 0xe0c15a], rock: [0x7d6670, 0xd0a292], leaf: [[0xb0502f, 0xffb14f], [0xc46a2c, 0xffd067], [0x8f3f4a, 0xff9a6a]], slab: [0xa38f8a, 0xbba79a, 0xae9a90, 0xc7b4a4], base: 0x6b5a4c, hill: [0xc98a94, 0xf2b7a0] },
+  /* 해가 막 진 뒤: 하늘은 남보라, 지평선만 주황. 가까운 빛은 화로와 종이 등이 맡아요(yard.js) */
+  eve: { sky: [0x2e3272, 0x8a6cb0, 0xf0a08c], fog: [0x8f78b0, 14, 62], sun: 0xffa98c, sunI: 1.1, pos: [-6, 9, -10], bias: [-.001, .06], hemiSky: 0xa9a6ea, hemiGround: 0x6c5f74, hemiI: 1.5, fill: [0xffd9bc, 1.7, [2.5, 4, 9]], cloud: [0xb58fc4, 0x7a5c9c], far: ['far_dusk', 0xa98ac0], sunAt: [-12, 1, -100, 40], moon: 1, hill: [0x7d6a9c, 0xb08cb4] },
+  beach: { sky: [0x3fa9ee, 0x9fe0f6, 0xfdf2d2], fog: [0xd6f1f4, 28, 96], sun: 0xfff3d8, sunI: 2.9, hemiSky: 0xdff4ff, hemiGround: 0xd9b98a, hemiI: 1.6, grass: [0xe6c78c, 0xf9e6b8], rock: [0x8f8578, 0xd6c8ae], leaf: [[0x2f8f4a, 0x9be05a], [0x3a9a52, 0xb6e86a], [0x2f8f6a, 0x86dc8a]], slab: [0xc79a63, 0xd8ad75, 0xbf8f5a, 0xe2bb86], base: 0x7a5a3c, rays: 0xffffff, hill: [0x7fc4b0, 0xbfe6cf] },
+  /* 상점 앞마당(낮): 왼쪽 위에서 오는 따뜻한 햇빛. 천막 그늘이 노점 안을 눌러서 캐릭터 머리 뒤가 어두워져요 */
+  shop: { sky: [0x4fa8ea, 0xa8dcf6, 0xf3f6e2], fog: [0xd6ecef, 20, 92], sun: 0xfff0cf, sunI: 2.9, pos: [-5, 9, 6], hemiSky: 0xe4f3ff, hemiGround: 0xa39a70, hemiI: 1.45, fill: [0xfff2e0, .45, [3, 4, 8]], far: ['far_beach', 0xffffff], hill: [0x7fc4b0, 0xbfe6cf] },
+  /* 같은 자리의 밤: 푸른 달빛이 오른쪽 뒤에서, 천막 등불 빛이 앞에서 와요. 위쪽 하늘을 가장 어둡게 잡아 별똥별이 또렷해요 */
+  night: { sky: [0x141b40, 0x2f3878, 0x7468a8], fog: [0x3a4080, 16, 84], sun: 0xa9bcff, sunI: 1.5, pos: [5, 9, -5], bias: [-.001, .06], hemiSky: 0x8f9ce4, hemiGround: 0x5c5274, hemiI: 1.15, fill: [0xffd9ae, 2.3, [-2.5, 2.2, 8]], cloud: [0x6b74b4, 0x3f4680], far: ['far_beach', 0x5f6cb0], moon: 1, hill: [0x4a5590, 0x6f78b4] },
+};
+/* 같은 자리의 하늘 · 햇빛 색만 바꾸는 분위기: 희귀도(도감 · 뽑기 결과)와 운동 결과를 알려 줘요. sunI · hemiI 는 원래 세기에 곱해요 */
+export const MOODS = {
+  rare: { sky: [0x2f86e6, 0x8fc8fb, 0xe6f5ff], fog: 0xc4e0fa, sun: 0xeef5ff, hemiSky: 0xc4deff, sunI: .95, hemiI: 1.05, far: 0xd4e6ff },
+  epic: { sky: [0x8570dc, 0xcdb9f6, 0xfbeafa], fog: 0xdccdf6, sun: 0xffe2f4, hemiSky: 0xe0ceff, sunI: .92, hemiI: 1.05, far: 0xe6d8ff },
+  legend: { sky: [0xf2a52e, 0xffda84, 0xfff6d8], fog: 0xffe6ac, sun: 0xffdc8c, hemiSky: 0xffecbe, sunI: 1.12, hemiI: 1, far: 0xffe9bc },
+  gold: { sky: [0xf6b84a, 0xffe09a, 0xfff6dc], fog: 0xffebba, sun: 0xffe09c, hemiSky: 0xfff0cc, sunI: 1.1, hemiI: 1, far: 0xffeec8 },
+  sad: { sky: [0x6d8cae, 0xa6bdd1, 0xdfe8ee], fog: 0xc2d1de, sun: 0xdbe6f2, hemiSky: 0xc2d2e6, sunI: .5, hemiI: 1.05, far: 0xc8d6e4 },
+  soft: { sunI: .6, hemiI: .92 },   // 노을 · 저녁에서 아쉬운 결과: 하늘색은 두고 빛만 낮춰요
+  cheer: { sky: [0xb8651a, 0xe79a3a, 0xffd992], fog: 0xe9b463, sun: 0xffcf7a, hemiSky: 0xffdca0, sunI: .7, hemiI: .72, far: 0xe9b878 },   // 레벨업: 금빛 기둥이 밝은 낮 하늘에 묻히지 않게 하늘을 한 단계 눌러요
 };
 export const mix = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t).getHex();
 
@@ -55,10 +73,10 @@ export function campfire(k, x, z, s, y = 0) { k.push([x, y, z], 0, s); for (let 
 
 /* ---------- 바다 ---------- */
 let seaT;
-export function sea(w, l, c = 0x2fb6c4) {
+export function sea(w, l, c = 0x2fb6c4, flat = false) {
   seaT = seaT || canvasTex(256, 256, (x, n) => { x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.strokeStyle = 'rgba(120,235,235,1)'; const r = rnd(4); for (let i = 0; i < 26; i++) { x.lineWidth = 2 + r() * 4; x.globalAlpha = .25 + r() * .5; x.beginPath(); const a = r() * n, b = r() * n; x.ellipse(a, b, 16 + r() * 22, 5 + r() * 6, r(), 0, 4 + r() * 2); x.stroke(); } });
   const t = seaT.clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(w / 12, l / 12); t.needsUpdate = true;
-  const m = new T.Mesh(new T.PlaneGeometry(w, l, 8, 40), curved(new T.MeshStandardMaterial({ color: c, map: t, roughness: .25, metalness: .05 }))); m.rotation.x = -Math.PI / 2; m.tex = t; return m;
+  const m = new T.Mesh(new T.PlaneGeometry(w, l, 8, 40), (flat ? q => q : curved)(new T.MeshStandardMaterial({ color: c, map: t, roughness: .25, metalness: .05 }))); m.rotation.x = -Math.PI / 2; m.tex = t; return m;
 }
 
 /* ---------- 달리기 코스 한 토막 ---------- */
@@ -103,19 +121,50 @@ export function chunkGeo(themeId, v) {
 }
 
 /* ---------- 하늘·빛·먼 산 묶음 ---------- */
+const cloudTone = (m, [c, e]) => { const q = m.clone(); q.color.set(c); q.emissive.set(e); return q; };
+/* 초승달과 별 (해가 진 뒤) */
+function nightSky() {
+  const g = new T.Group(), sh = new T.Shape(); sh.absarc(0, 0, 2.6, -2.1, 2.1, false); sh.absarc(-1.55, 0, 2.35, 1.28, -1.28, true); const m = new T.Mesh(new T.ShapeGeometry(sh, 24), new T.MeshBasicMaterial({ color: 0xfff3d0, fog: false })); m.position.set(8.5, 17, -96); m.rotation.z = .45; const h = glow(0xffe9b8, 15, .4); h.position.set(8.8, 17, -97);
+  const r = rnd(12), p = []; for (let i = 0; i < 70; i++) { const a = (r() - .5) * 1.5, y = 12 + r() * 44; p.push(Math.sin(a) * 110, y, -Math.cos(a) * 110); } const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); const st = new T.Points(q, new T.PointsMaterial({ color: 0xfff6e0, size: 2.2, sizeAttenuation: false, transparent: true, opacity: .8, fog: false, depthWrite: false }));
+  g.add(h, m, st); return g;
+}
+const TC = new T.Color();
+const lookOf = (id, mood) => { const b = THEMES3D[id], m = MOODS[mood] || {}; return { sky: m.sky || b.sky, fog: m.fog ?? b.fog[0], sun: m.sun ?? b.sun, sunI: b.sunI * (m.sunI ?? 1), hs: m.hemiSky ?? b.hemiSky, hg: b.hemiGround, hemiI: b.hemiI * (m.hemiI ?? 1), far: m.far ?? (b.far ? b.far[1] : 0xffffff) }; };
 export class Sky {
   constructor(scene, themeId, opt = {}) {
+    /* opt: near · far 안개, hillY 먼 배경 높이, area 그림자 넓이, pos 해 자리, sky 하늘색 */
     this.g = new T.Group(); scene.add(this.g); this.scene = scene; const th = this.th = THEMES3D[themeId];
-    this.dome = skyDome(...th.sky); this.g.add(this.dome);
+    this.dome = skyDome(...(opt.sky || th.sky)); this.g.add(this.dome);
     scene.fog = new T.Fog(th.fog[0], opt.near ?? th.fog[1], opt.far ?? th.fog[2]);
-    this.L = lights(scene, { sun: th.sun, sunI: th.sunI, sky: th.hemiSky, ground: th.hemiGround, hemiI: th.hemiI, pos: opt.pos || [5, 10, 5], area: opt.area || 9 });
-    this.clouds = []; for (let i = 0; i < 7; i++) { const c = cloud(i + 3); c.position.set((i % 2 ? 1 : -1) * (8 + i * 5.5), 17 + (i * 5) % 13, -66 - (i * 13) % 34); c.scale.setScalar(1.5 + (i % 3) * .6); this.g.add(c); this.clouds.push(c); }
-    const k = new Kit(), r = rnd(9); for (let i = 0; i < 13; i++) { const a = (i - 6) * 10.5, h = 9 + r() * 12; k.add(jitter(G.cone(7), .3, i + 1), th.hill[0], { p: [a, h * .3 - 4, -98 - r() * 14], s: [9 + r() * 5, h, 8], flat: true, top: th.hill[1] }); }
-    const m = new T.Mesh(k.geo(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); m.position.y = opt.hillY ?? -8; this.g.add(m); this.hills = m;
-    this.sun = glow(th.rays, 46, .55); this.sun.position.set(13, 30, -90); this.g.add(this.sun);
-    this.rays = []; if (opt.rays !== false) for (let i = 0; i < 4; i++) { const q = ray(th.rays, 2.2 + i * .7, 17, .2); q.position.set(-2.6 + i * 2.1, 6.6, -9 - i * 5); q.rotation.z = -.32 - i * .03; this.g.add(q); this.rays.push(q); }
+    this.L = lights(scene, { sun: th.sun, sunI: th.sunI, sky: th.hemiSky, ground: th.hemiGround, hemiI: th.hemiI, pos: opt.pos || th.pos || [5, 10, 5], area: opt.area || 9 });
+    if (th.bias) { this.L.d.shadow.bias = th.bias[0]; this.L.d.shadow.normalBias = th.bias[1]; }   // 해가 낮으면 바닥에 그림자 줄무늬가 생기기 쉬워서 조금 더 띄워요
+    this.fog = scene.fog; if (th.fill) { const f = this.fill = new T.DirectionalLight(th.fill[0], th.fill[1]); f.position.set(...th.fill[2]); this.g.add(f, f.target); }
+    this.clouds = []; for (let i = 0; i < 7; i++) { const c = cloud(i + 3); if (th.cloud) this.c0 = this.c0 || c.material, c.material = this.cm || (this.cm = cloudTone(c.material, th.cloud)); c.position.set((i % 2 ? 1 : -1) * (8 + i * 5.5), 17 + (i * 5) % 13, -66 - (i * 13) % 34); c.scale.setScalar(1.5 + (i % 3) * .6); this.g.add(c); this.clouds.push(c); }
+    /* 먼 배경: 주황 절벽 섬들 (멀수록 하늘빛이 섞여 옅어져요). 모델을 아직 못 받았으면 예전의 뾰족한 산으로 대신해요 */
+    const far = worldReady() && geo(th.far ? th.far[0] : themeId === 'beach' ? 'far_beach' : 'far_forest'); let m;
+    if (far) { m = new T.Mesh(far, new T.MeshBasicMaterial({ vertexColors: true, fog: false, color: th.far ? th.far[1] : 0xffffff })); m.position.y = (opt.hillY ?? -8) + 8; m.frustumCulled = false; }
+    else { const k = new Kit(), r = rnd(9); for (let i = 0; i < 13; i++) { const a = (i - 6) * 10.5, h = 9 + r() * 12; k.add(jitter(G.cone(7), .3, i + 1), th.hill[0], { p: [a, h * .3 - 4, -98 - r() * 14], s: [9 + r() * 5, h, 8], flat: true, top: th.hill[1] }); } m = new T.Mesh(k.geo(), new T.MeshBasicMaterial({ vertexColors: true, fog: false })); m.position.y = opt.hillY ?? -8; }
+    this.g.add(m); this.hills = m;
+    const at = th.sunAt || [13, 30, -90, 46]; this.sun = glow(th.rays || th.sun, at[3], .55); this.sun.position.set(at[0], at[1], at[2]); this.g.add(this.sun);
+    if (th.moon) this.g.add(this.moon = nightSky());
+    this.rays = []; if (opt.rays !== false && th.rays) for (let i = 0; i < 4; i++) { const q = ray(th.rays, 2.2 + i * .7, 17, .2); q.position.set(-2.6 + i * 2.1, 6.6, -9 - i * 5); q.rotation.z = -.32 - i * .03; this.g.add(q); this.rays.push(q); }
   }
   follow(x, z, dt, t) { this.g.position.set(0, 0, z); this.L.d.position.set(x + this.L.off.x, this.L.off.y, z + this.L.off.z - 3); this.L.d.target.position.set(x, 0, z - 3); this.clouds.forEach((c, i) => { c.position.x += dt * (.25 + i * .05); if (c.position.x > 46) c.position.x = -46; }); this.rays.forEach((q, i) => { q.material.opacity = .13 + Math.sin(t * .6 + i * 1.7) * .06; }); }
-  dispose() { this.g.removeFromParent(); this.L.h.removeFromParent(); this.L.d.removeFromParent(); this.L.d.target.removeFromParent(); this.L.d.shadow.map && this.L.d.shadow.map.dispose(); }
+  /* 같은 장면에서 여러 하늘을 번갈아 쓸 때: 버리지 않고 켜고 꺼요 */
+  show(v) { this.g.visible = this.L.h.visible = this.L.d.visible = v; if (v) this.scene.fog = this.fog; else if (this.scene.fog === this.fog) this.scene.fog = null; }
+  /* 하늘 · 빛 · 안개의 색을 a 에서 b 로 k(0~1)만큼 섞어요. a · b = [시간대, 분위기]. 해가 있는 자리는 그대로예요 */
+  tone(a, b = a, k = 1) {
+    const p = lookOf(...a), q = lookOf(...b), L = this.L, u = this.dome.material.uniforms, f = (o, x, y) => o.set(x).lerp(TC.set(y), k), n = (x, y) => x + (y - x) * k;
+    f(u.a.value, p.sky[0], q.sky[0]); f(u.b.value, p.sky[1], q.sky[1]); f(u.c.value, p.sky[2], q.sky[2]); f(this.fog.color, p.fog, q.fog); f(this.hills.material.color, p.far, q.far);
+    f(L.d.color, p.sun, q.sun); f(L.h.color, p.hs, q.hs); f(L.h.groundColor, p.hg, q.hg); L.d.intensity = n(p.sunI, q.sunI); L.h.intensity = n(p.hemiI, q.hemiI);
+  }
+  /* 이 밤하늘을 다른 시간대의 낮(id · mood)으로 k(0~1)만큼 밝혀요: 색뿐 아니라 해가 넘어가는 자리 · 앞쪽 빛 · 구름 · 달까지. k = 0 이면 원래 밤이에요 */
+  dawn(me, id, mood, k) {
+    this.tone([me], [id, mood], k); const a = this.th, b = THEMES3D[id], f = (o, x, y) => o.set(x).lerp(TC.set(y), k), at = (o, x, y) => o.set(...x.map((v, i) => v + (y[i] - v) * k));
+    at(this.L.off, a.pos, b.pos); if (this.fill && b.fill) { f(this.fill.color, a.fill[0], b.fill[0]); this.fill.intensity = a.fill[1] + (b.fill[1] - a.fill[1]) * k; at(this.fill.position, a.fill[2], b.fill[2]); }
+    if (this.cm) { f(this.cm.color, a.cloud[0], this.c0.color); f(this.cm.emissive, a.cloud[1], this.c0.emissive); } f(this.sun.material.color, a.rays || a.sun, b.rays || b.sun);
+    if (this.moon) this.moon.traverse(o => { if (o.material) { const m = o.material; m.userData.o ??= m.opacity; m.transparent = true; m.opacity = m.userData.o * Math.max(0, 1 - k * 1.6); } });
+  }
+  dispose() { if (this.cm) this.cm.dispose(); this.dome.geometry.dispose(); this.dome.material.dispose(); this.clouds.forEach(c => c.geometry.dispose()); this.g.removeFromParent(); this.L.h.removeFromParent(); this.L.d.removeFromParent(); this.L.d.target.removeFromParent(); this.L.d.shadow.map && this.L.d.shadow.map.dispose(); }
 }
 export { VC, VCC };

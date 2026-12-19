@@ -1,6 +1,7 @@
-/* 가구·소품 모형 (도형 조립). 앞 = +z, 바닥 = y 0 */
+/* 가구 · 소품 · 먹이 모형. Blender 로 만든 assets/items.glb 를 쓰고, 아직 못 받았으면 아래의 간단한 도형 조립으로 대신해요. 앞 = +z, 바닥 = y 0 */
 import { T, G, Kit, VCS, jitter } from './core.js';
 import { campfire } from './nature.js';
+import { loadParts, toGeo } from './world.js';
 const R = G.rbox, PI = Math.PI;
 const W1 = 0xa8693c, W2 = 0xcf9560, W3 = 0x7a4a2c, CREAM = 0xfff2dd, STEEL = 0xb9c3cc, INK = 0x3b3f4a;
 const legs = (k, w, d, h, c = W3, r = .035) => { for (const x of [-1, 1]) for (const z of [-1, 1]) k.add(G.cyl(r, r * .8, h, 8), c, { p: [x * w, h / 2, z * d] }); };
@@ -43,8 +44,11 @@ const B = {
     for (let i = 0; i < 7; i++) k.add(G.tor(.018, .006, 6.283, 8), INK, { p: [-.2 - i * .012, .7 - i * .018, .06 + Math.sin(i * 1.3) * .012], r: [PI / 2, 0, .3] }); },
   bowl(k) { k.add(G.cyl(.15, .12, .08, 20), 0x5fb8d9, { p: [0, .04, 0] }).add(G.sph(14, 8), 0xb9793f, { p: [0, .075, 0], s: [.125, .05, .125], top: 0xe0a86a }); },
 };
-const bank = {};
-export const itemGeo = id => bank[id] || (bank[id] = (() => { const k = new Kit(); (B[id] || B.cushion)(k); return k.geo(); })());
-export function itemMesh(id) { const m = new T.Mesh(itemGeo(id), VCS); m.castShadow = !['rug', 'mat'].includes(id); m.receiveShadow = true; return m; }
+let src = null, lib = null; const bank = {}, waits = [];
+export const loadItems = () => src || (src = loadParts('assets/items.glb?v=1').then(m => { lib = m; waits.splice(0).forEach(f => f()); return m; }, e => { src = null; throw e; }));
+export const itemsReady = () => !!lib;
+export const itemGeo = id => lib && lib[id] ? bank['g:' + id] || (bank['g:' + id] = toGeo(lib[id])) : bank[id] || (bank[id] = (() => { const k = new Kit(); (B[id] || B.cushion)(k); return k.geo(); })());
+/* 모델보다 먼저 세운 물건은 도착하면 모양만 바꿔 끼워요 */
+export function itemMesh(id) { const m = new T.Mesh(itemGeo(id), VCS); m.castShadow = !['rug', 'mat'].includes(id); m.receiveShadow = true; if (!lib) waits.push(() => { m.geometry = itemGeo(id); }); return m; }
 export const FLAT = new Set(['rug', 'mat']);
 export const WALL = new Set(['calendar']);          // 벽에 거는 물건 (뒷벽을 따라 옆으로만 옮겨요)

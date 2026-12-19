@@ -1,6 +1,7 @@
 /* 악몽 몬스터 (트윈핏 앱의 몬스터 이름·설정을 그대로 써요): 뒹굴 슬라임 · 늦잠 베개 · 웅덩이 개구리 · 야식 유령 · 이불 대왕(보스) · 악몽 고래(협동 보스) */
 import { T, G, Kit, VCS, blobShadow } from './core.js';
 import { DARK } from './actors.js';
+import { worldReady, geo } from './world.js';
 
 const eyes = (k, w, y, z, s = 1) => {
   for (const e of [-1, 1]) k.add(G.sph(14, 10), 0xffffff, { p: [e * w, y, z], s: [.11 * s, .12 * s, .05 * s], top: 0xffffff }).add(G.sph(10, 8), DARK, { p: [e * w * .92, y - .01 * s, z + .04 * s], s: [.045 * s, .055 * s, .025 * s] }).add(G.cap(.02, .14, 6), DARK, { p: [e * w, y + .11 * s, z + .04 * s], r: [0, 0, Math.PI / 2 + e * .38], s });
@@ -29,7 +30,8 @@ const MON = {
 };
 const arm = k => k.add(G.rbox(.62, .42, .34, .15, 4), 0xd9d4f2, { p: [0, -.1, .1], top: 0xffffff }).add(G.sph(12, 8), 0x6e83e0, { p: [0, .12, -.06], s: [.2, .22, .18] });
 const bank = {};
-const geoOf = kind => bank[kind] || (bank[kind] = (() => { const k = new Kit(); (kind === 'arm' ? arm : MON[kind])(k); return k.geo(); })());
+/* 새 세계 모델(world.glb 의 m_이름)을 쓰고, 아직 못 받았으면 아래의 예전 모양으로 대신 그려요 */
+const geoOf = kind => (worldReady() && geo('m_' + kind)) || bank[kind] || (bank[kind] = (() => { const k = new Kit(); (kind === 'arm' ? arm : MON[kind])(k); return k.geo(); })());
 export class Monster {
   constructor(kind, scale = 1) {
     this.kind = kind; this.root = new T.Group(); this.in = new T.Group(); this.root.add(this.in); this.t = Math.random() * 5; this.hitT = 0; this.atkT = 0; this.dead = 0; this.scale = scale; this.root.scale.setScalar(scale);

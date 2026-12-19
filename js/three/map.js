@@ -1,6 +1,7 @@
 /* 스토리 발판 길: 아래로 스크롤하면 카메라가 길을 따라 내려가요 (1-1 → 1-10 보스 → 트로피 → 챕터 2)
    발판을 고르면 동물이 그 자리로 뛰어가고, 밖의 날씨(맑음·비·눈)와 낮·밤이 그대로 보여요 */
-import { T, G, Kit, VC, Burst, clay, damp, glow, jitter, lights, mesh, rnd, toScreen } from './core.js';
+import { T, G, Kit, VC, VCS, Burst, clay, damp, glow, jitter, lights, mesh, rnd, toScreen } from './core.js';
+import { worldReady, geo, mapLand, fallMat, flow } from './world.js';
 import { THEMES3D, tree, pine, palm, rock, bush, tuft, flower, mushroom, lantern, catStatue, parasol, campfire, arch, mix, sea } from './nature.js';
 import { makeActor } from './actors.js';
 import { Monster } from './monsters.js';
@@ -12,6 +13,8 @@ export const padPos = k => { const c = Math.floor(k / 10), i = k % 10; return ne
 export const TROPHY = c => new T.Vector3(0, 0, c * 43 + 9 * GAP + 4.1), CHEST = c => new T.Vector3(-padPos(c * 10 + 4).x * .9, 0, c * 43 + 4.5 * GAP), MAP_LEN = 43 + 9 * GAP + 5;
 
 function land(c) {
+  /* 새 세계 모델: 땅(물 포함) 한 덩어리 + 14m 띠로 나눈 소품 + 폭포. 아직 못 받았으면 아래의 예전 모양으로 그려요 */
+  if (worldReady()) { const q = mapLand(c), a = new T.Mesh(q.ground, VC), out = [a]; a.receiveShadow = true; for (const g of q.props) { const m = new T.Mesh(g, VC); m.castShadow = m.receiveShadow = true; out.push(m); } if (q.falls) out.push(new T.Mesh(q.falls, fallMat())); return out; }
   const id = c ? 'beach' : 'forest', th = THEMES3D[id], r = rnd(11 + c), g = new Kit(), p = new Kit(), z0 = c * 43 - (c ? 3.6 : 9), z1 = c * 43 + (c ? 46 : 39.4), L = z1 - z0, mid = (z0 + z1) / 2;
   g.add(G.box(), th.grass[0], { p: [0, -.25, mid], s: [16, .5, L], top: mix(th.grass[0], th.grass[1], c ? .85 : .62) });
   for (let i = 0; i < 60; i++) g.add(G.cyl(1, 1, .02, 9), mix(th.grass[0], th.grass[1], .5 + r() * .5), { p: [(r() - .5) * 12, .005 + i * .0002, z0 + r() * L], s: [.4 + r() * .9, 1, .3 + r() * .7], top: mix(th.grass[0], th.grass[1], c ? .95 : .78) });
@@ -55,12 +58,13 @@ export class MapScene {
   }
   build() {
     if (this.ready) return; this.ready = true; for (const c of [0, 1]) this.scene.add(...land(c));
-    this.mt = { done: clay(0xff9a4c), now: new T.MeshStandardMaterial({ color: 0x3f9bff, emissive: 0x1f6fe0, emissiveIntensity: .5, roughness: .6 }), lock: clay(0xa9aaa6), boss: clay(0xe2533f), rim: clay(0xfff4e2), rimL: clay(0xd2d2cc) };
-    STAGES.forEach(s => { const g = new T.Group(), b = s.boss ? 1.35 : 1, top = mesh(G.cyl(.5 * b, .56 * b, .2, 30), this.mt.lock, { p: [0, .17, 0], recv: true }), rim = mesh(G.cyl(.62 * b, .68 * b, .12, 30), this.mt.rim, { p: [0, .06, 0], recv: true }); g.add(top, rim); g.position.copy(padPos(s.k)); this.scene.add(g); this.pads.push({ g, top, rim, s }); });
+    const rimG = worldReady() && geo('padrim'), tone = c => { const m = VCS.clone(); m.color.set(c); return m; };   // 발판 테두리: 돌 고리 (잠긴 발판은 조금 어둡게)
+    this.mt = { done: clay(0xff9a4c), now: new T.MeshStandardMaterial({ color: 0x3f9bff, emissive: 0x1f6fe0, emissiveIntensity: .5, roughness: .6 }), lock: clay(0xa9aaa6), boss: clay(0xe2533f), rim: rimG ? tone(0xffffff) : clay(0xfff4e2), rimL: rimG ? tone(0xb4b4ae) : clay(0xd2d2cc) };
+    STAGES.forEach(s => { const g = new T.Group(), b = s.boss ? 1.35 : 1, top = mesh(G.cyl(.5 * b, .56 * b, .2, 30), this.mt.lock, { p: [0, .17, 0], recv: true }), rim = rimG ? mesh(rimG, this.mt.rim, { s: b, recv: true }) : mesh(G.cyl(.62 * b, .68 * b, .12, 30), this.mt.rim, { p: [0, .06, 0], recv: true }); g.add(top, rim); g.position.copy(padPos(s.k)); this.scene.add(g); this.pads.push({ g, top, rim, s }); });
     this.kings = [0, 1].map(c => { const m = new Monster('blanketKing', .62); m.root.position.copy(padPos(c * 10 + 9)); m.root.position.z -= 1.5; this.scene.add(m.root); return m; });
     this.mons = [['slime', 1], ['pillow', 5], ['slime', 7], ['frog', 11], ['snack', 14], ['frog', 17]].map(([k, i]) => { const m = new Monster(k, .62), p = padPos(i); m.root.position.set(-Math.sign(p.x || 1) * 1.25, 0, p.z + .4); m.root.rotation.y = Math.sign(p.x || 1) * .6; this.scene.add(m.root); return m; });
     this.tr = [0, 1].map(c => { const m = itemMesh('trophy'); m.scale.setScalar(1.9); m.position.copy(TROPHY(c)); this.scene.add(m); return m; });
-    this.chests = [0, 1].map(c => { const k = new Kit(), g = new T.Group(); k.add(G.rbox(.62, .3, .42, .05), 0x9a5a30, { p: [0, .16, 0] }).add(G.cyl(.21, .21, .62, 16), 0xb9703c, { p: [0, .31, 0], r: [0, 0, Math.PI / 2] }); for (const x of [-.2, .2]) k.add(G.rbox(.07, .32, .45, .02), 0xffc93d, { p: [x, .17, 0] }).add(G.cyl(.222, .222, .07, 16), 0xffc93d, { p: [x, .31, 0], r: [0, 0, Math.PI / 2] }); k.add(G.rbox(.12, .14, .05, .02), 0xffe07a, { p: [0, .29, .22] }); g.add(k.mesh(VC)); g.position.copy(CHEST(c)); this.scene.add(g); return g; });
+    this.chests = [0, 1].map(c => { const k = new Kit(), g = new T.Group(), w = worldReady() && geo('chest'); if (w) { const m = new T.Mesh(w, VC); m.castShadow = true; g.add(m); g.position.copy(CHEST(c)); this.scene.add(g); return g; } k.add(G.rbox(.62, .3, .42, .05), 0x9a5a30, { p: [0, .16, 0] }).add(G.cyl(.21, .21, .62, 16), 0xb9703c, { p: [0, .31, 0], r: [0, 0, Math.PI / 2] }); for (const x of [-.2, .2]) k.add(G.rbox(.07, .32, .45, .02), 0xffc93d, { p: [x, .17, 0] }).add(G.cyl(.222, .222, .07, 16), 0xffc93d, { p: [x, .31, 0], r: [0, 0, Math.PI / 2] }); k.add(G.rbox(.12, .14, .05, .02), 0xffe07a, { p: [0, .29, .22] }); g.add(k.mesh(VC)); g.position.copy(CHEST(c)); this.scene.add(g); return g; });
     this.halo = glow(0x8fd0ff, 2.6, .55); this.scene.add(this.halo);
   }
   /* o: {stars:{}, now:번호, at:서 있을 발판, chest:[열림여부], animal, skin, body, weather, night} */
@@ -83,7 +87,7 @@ export class MapScene {
       else if (Math.random() < dt * .1 && (A.name === 'wave' || A.name === 'idle')) A.play(A.name === 'wave' ? 'idle' : 'wave');
       const w = (this.ry - A.root.rotation.y + Math.PI * 3) % (Math.PI * 2) - Math.PI; A.root.rotation.y += w * Math.min(1, dt * 12); A.update(dt);
     }
-    this.air(dt, t, z);
+    this.air(dt, t, z); flow(dt);
     [...this.mons, ...this.kings].forEach(m => { m.root.visible && Math.abs(m.root.position.z - z) < 12 && m.update(dt); }); this.chests.forEach((g, i) => { g.rotation.y = .3 + Math.sin(t * 2 + i) * .06; g.scale.setScalar(this.o && this.o.chest[i] === 'ready' ? 1 + Math.abs(Math.sin(t * 3)) * .12 : 1); }); this.tr.forEach(m => { m.rotation.y = t * .6; });
     this.halo.material.opacity = .4 + Math.sin(t * 3) * .18; this.pads.forEach(p => { if (p.s.k === (this.o && this.o.now)) p.g.position.y = Math.abs(Math.sin(t * 2.2)) * .05; else p.g.position.y = 0; }); if (this.actor) this.actor.root.position.y = .27 + (this.path.length ? Math.abs(Math.sin(t * 13)) * .16 : this.at === (this.o && this.o.now) ? Math.abs(Math.sin(t * 2.2)) * .05 : 0); this.burst.update(dt);
   }

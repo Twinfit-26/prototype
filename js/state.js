@@ -151,10 +151,10 @@ export function finish(res) {
       r.best = res.score > (S.best[st.id] || 0); if (r.best) S.best[st.id] = res.score;
       if (res.star > prev) S.stars[st.id] = res.star;
       if (r.first) { r.opened = st.open.filter(m => !S.moves.includes(m)); S.moves.push(...r.opened); }
-      r.exp = up(60 + res.reps * 3 + res.star * 10); r.bond = 3; markGuide('g-story');
+      r.exp = up(60 + res.reps * (st.boss ? 3 : 1) + res.star * 10); r.bond = 3; markGuide('g-story');   // 달리기는 한 판이 10분이라 동작 하나에 1씩만 줘요 (한 판에 레벨이 여러 번 오르지 않게)
       if (st.id === '1-10' && r.first) r.title = giveTitle('boss'); else if (totalStars() >= 5) r.title = giveTitle('nyang');
     }
-    else if (res.early && res.reps > 0) { r.exp = up(res.reps * 2); r.bond = 1; }   // 도중에 끝내면 별·코인은 없고, 한 만큼 경험치만
+    else if (res.early && res.reps > 0) { r.exp = up(res.reps * (st.boss ? 2 : 1)); r.bond = 1; }   // 도중에 끝내면 별·코인은 없고, 한 만큼 경험치만
     log('story', `스토리 ${st.id}`, res.sec, res.reps, res.star);
   } else if (res.mode === 'race' || res.mode === 'limit') {
     const C = CHALLENGES[res.mode], race = res.mode === 'race', prev = S.challenge[res.mode], v = res.value;

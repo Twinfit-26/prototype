@@ -1,4 +1,5 @@
 /* 결과 자랑 카드: 결과 화면의 3D 캐릭터와 기록을 그림 한 장(1080 × 1350)으로 만들어요. 기기 안에서만 만들고 서버로 보내지 않아요 */
+import { sfx } from './audio.js';
 import { $, cur_, modal, toast } from './ui.js';
 import { scenes, me } from './scenes.js';
 import { STAGES, TITLES } from './data.js';
@@ -33,7 +34,7 @@ async function frame(pic, all) {
 /* 아래쪽 이름 · 날짜를 쓰고, 저장 · 공유 창을 열어요. still = 아직 같은 화면인지 */
 async function finishCard({ c, x }, { title, alt, file: file0, still }) {
   x.fillStyle = '#7A6656'; const foot = `${S.name} · ${dayLabel(dkey())}`; fit(x, foot, B, 30, 900); x.fillText(foot, W / 2, 1290);
-  const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (!blob) { toast('카드를 만들지 못했어요'); return; } if (!still()) return;   // 그사이 다른 화면으로 갔으면 띄우지 않아요
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (!blob) { toast('카드를 만들지 못했어요'); return; } if (!still()) return; sfx('shutter');   // 그사이 다른 화면으로 갔으면 띄우지 않아요
   const name = `${file0}-${dkey()}.png`, file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null, can = !!(file && navigator.canShare && navigator.canShare({ files: [file] })), url = URL.createObjectURL(blob);
   const keep = () => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); toast(`${title}를 저장했어요`); return false; };
   modal({ title, body: `<img class="sh-card" src="${c.toDataURL('image/jpeg', .85)}" alt="${alt.replace(/"/g, '')}">`, onClose: () => setTimeout(() => URL.revokeObjectURL(url), 4000), btns: [{ t: '닫기', c: 'white' }, { t: '저장', c: can ? 'white' : '', f: keep }, ...(can ? [{ t: '공유', f: () => { navigator.share({ files: [file], title: '트윈핏' }).catch(() => {}); return false; } }] : [])] });
@@ -56,7 +57,7 @@ export function specOf() {
   return { name: `Lv.${S.lv} ${S.name}`, title: (TITLES.find(t => t.id === S.title) || { name: '' }).name, cells: [['스토리', done ? `${done.id} 클리어` : '도전 전'], ['모은 별', `${star} / ${STAGES.length * 3}`], ['연속 기록', `${S.streak}일`], ['레이싱 최고', c.race == null ? '기록 없음' : `${(+c.race).toFixed(1)}초`], ['한계 돌파 최고', c.limit == null ? '기록 없음' : `${c.limit}회`], ['모두 운동한 시간', min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`]] };
 }
 export async function specCard() {
-  const o = specOf(), sc = scenes.show; sc.enter({ ...me(), pose: 'happy', bg: 'mint', view: [.42, 7.4], auto: false, ry: .2 }); sc.update(.05, 0); sc.update(.3, .3);
+  const o = specOf(), sc = scenes.show; sc.enter({ ...me(), pose: 'happy', stage: 'a:forest', bg: 'mint', view: [.42, 7.4], auto: false, ry: .2 }); sc.update(.05, 0); sc.update(.3, .3);
   const { c, x } = await frame(snap(sc.scene), [o.name, o.title, ...o.cells.flat()].join(''));
   x.fillStyle = '#7A6656'; fit(x, o.title, B, 34, 900); x.fillText(o.title, W / 2, 854); x.fillStyle = '#3A2A22'; fit(x, o.name, J, 62, 900); x.fillText(o.name, W / 2, 926);
   const cw = (PW - 36) / 3; o.cells.forEach(([n, v], i) => { const a = 60 + i % 3 * (cw + 18), b = 958 + Math.floor(i / 3) * 142; x.fillStyle = '#FFE6CC'; round(x, a, b, cw, 126, 26); x.fill(); x.fillStyle = '#7A3A12'; fit(x, n, B, 26, cw - 30); x.fillText(n, a + cw / 2, b + 44); x.fillStyle = '#D9541E'; fit(x, v, J, 42, cw - 28); x.fillText(v, a + cw / 2, b + 98); });
