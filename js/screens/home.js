@@ -39,7 +39,7 @@ screen('home', {
     <div id="say" class="bubble small" ${say ? '' : 'hidden'}>${esc(say)}</div><button id="gst" class="gst" data-a="guest" hidden>${ic('gift')}<span>손님</span></button>
     ${care ? careHtml() : ''}
     ${readyRewards().length && !care ? `<button class="claim" data-a="claim-all">${ic('gift')}모아 받기 <b>${readyRewards().length}</b></button>` : ''}
-    ${care ? '' : `<div class="fab ${fab ? 'open' : ''}">${fab ? `<div class="fabs">${[['today', '오늘 할 일', 'list'], ['weight', '체중', 'scale'], ['quest', '퀘스트', 'flag'], ['diary', '일기', 'pen'], ['deco', '꾸미기', 'sofa'], ['dex', '도감', 'book']].map(([v, n, i]) => `<button data-a="short" data-v="${v}"><span>${n}</span><i>${ic(i)}</i></button>`).join('')}</div>` : ''}<button class="fabb" data-a="fab" aria-expanded="${fab}" aria-label="바로가기">${ic(fab ? 'x' : 'grid')}<small>${fab ? '닫기' : '바로가기'}</small></button></div>`}`,
+    ${care ? '' : `<div class="fab ${fab ? 'open' : ''}">${fab ? `<div class="fabs">${[...(S.remote ? [['remote', '원격 기능', 'link']] : []), ['today', '오늘 할 일', 'list'], ['weight', '체중', 'scale'], ['quest', '퀘스트', 'flag'], ['diary', '일기', 'pen'], ['deco', '꾸미기', 'sofa'], ['dex', '도감', 'book']].map(([v, n, i]) => `<button data-a="short" data-v="${v}"><span>${n}</span><i>${ic(i)}</i></button>`).join('')}</div>` : ''}<button class="fabb" data-a="fab" aria-expanded="${fab}" aria-label="바로가기">${ic(fab ? 'x' : 'grid')}<small>${fab ? '닫기' : '바로가기'}</small></button></div>`}`,
   init() { fab = care = edit = false; sel = null; say = ''; },
   enter(p) {
     setMood('home'); const R = scenes.room;
@@ -76,7 +76,7 @@ on({
   feed: v => { if (!S.foods[v]) { modal({ title: '먹이가 없어요', body: '상점 교환소의 먹이 칸에서 살 수 있어요.', btns: [{ t: '닫기', c: 'white' }, { t: '먹이 사러 가기', f: () => go('interior', { cat: 'food' }) }] }); return; } if (S.full >= 100) { speak('배불러서 더는 못 먹어!'); return; } feed(v); speak('냠냠…', 3); scenes.room.feedAt(() => { speak(SAY.fed); sfx('good'); }); draw(); },
   pet: () => { scenes.room.react('pet', 2); speak(SAY.pet); sfx('meow'); }, ball: () => { scenes.room.react('ball', 3.4); speak(SAY.ball); sfx('jump'); },
   'claim-all': () => { const r = claimAll(); if (!r.n) return; sfx('win'); draw(); modal({ title: `보상 ${r.n}개를 받았어요`, body: `<div class="rws">${r.coin ? `<div class="rw">${cur('coin')}<span>코인</span><b>+${r.coin}</b></div>` : ''}${r.cloud ? `<div class="rw">${cur('cloud')}<span>구름담요</span><b>+${r.cloud}</b></div>` : ''}${r.exp ? `<div class="rw">${cur('exp')}<span>경험치</span><b>+${r.exp}</b></div>` : ''}</div>`, btns: [{ t: '좋아요' }] }); redrawSheet(); },
-  short: v => { fab = false; ({ today: todaySheet, weight: () => go('body', { add: 1 }), quest: () => go('quest'), diary: () => go('day', { focus: 'jr' }), deco: startEdit, dex: () => go('dex') })[v](); if (v === 'today') draw(); },
+  short: v => { fab = false; ({ remote: () => go('remote'), today: todaySheet, weight: () => go('body', { add: 1 }), quest: () => go('quest'), diary: () => go('day', { focus: 'jr' }), deco: startEdit, dex: () => go('dex') })[v](); if (v === 'today') draw(); },
 });
 /* 오늘 할 일: 홈에서 한눈에 보고 바로 받기 (HM-12) */
 function todaySheet() {
