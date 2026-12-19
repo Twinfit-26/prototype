@@ -113,10 +113,10 @@ export const ITEMS = [
 ];
 export const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 export const THEMES = [
-  { id: 'wood', name: '포근한 원목방', price: 0, wall: 0xe9d3b4, wall2: 0x9b6138, floor: 0xb06a3b, floor2: 0xc98450, trim: 0x7a4526, out: 'forest' },
-  { id: 'mint', name: '민트 헬스장', price: 700, wall: 0xd9f1e4, wall2: 0x4fae8a, floor: 0x8fa3a0, floor2: 0xa5b8b4, trim: 0x2f7d61, out: 'city' },
-  { id: 'sea', name: '바다 별장', price: 900, wall: 0xf3fbff, wall2: 0x69b7de, floor: 0xd9b98a, floor2: 0xe8cca2, trim: 0xffffff, out: 'beach' },
-  { id: 'night', name: '별밤 다락방', price: 1200, wall: 0x56508f, wall2: 0x3b3670, floor: 0x5a4668, floor2: 0x6d567c, trim: 0xffd27a, out: 'night' },
+  { id: 'wood', name: '포근한 원목방', price: 0, wall: 0xe9d3b4, wall2: 0x9b6138, floor: 0xb06a3b, floor2: 0xc98450, trim: 0x7a4526, out: 'forest', door: 0x3f9f8a },
+  { id: 'mint', name: '민트 헬스장', price: 700, wall: 0xd9f1e4, wall2: 0x4fae8a, floor: 0x8fa3a0, floor2: 0xa5b8b4, trim: 0x2f7d61, out: 'city', door: 0xe2714a },
+  { id: 'sea', name: '바다 별장', price: 900, wall: 0xf3fbff, wall2: 0x69b7de, floor: 0xd9b98a, floor2: 0xe8cca2, trim: 0xffffff, out: 'beach', door: 0xf3b23c },
+  { id: 'night', name: '별밤 다락방', price: 1200, wall: 0x56508f, wall2: 0x3b3670, floor: 0x5a4668, floor2: 0x6d567c, trim: 0xffd27a, out: 'night', door: 0xff8fa8 },
 ];
 export const THEME = Object.fromEntries(THEMES.map(t => [t.id, t]));
 export const FOODS = [

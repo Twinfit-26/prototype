@@ -1,5 +1,5 @@
 /* S-01 홈(3D 방 · 돌봄 · 꾸미기 · 손님) · 친구 방 구경 · S-14 퀘스트와 출석 */
-import { $, bar, back, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast, wallet } from '../ui.js';
+import { $, bar, back, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast, walkFade, wallet } from '../ui.js';
 import { S, MOCK, addDays, needExp, sayAs, friendRoom, attend, attendedToday, bodyName, claimAll, claimQuest, curAnimal, dkey, feed, friendOf, markDaily, markGuide, planDays, questState, readyRewards, rewardText, save, spare } from '../state.js';
 import { ANIMAL, ATTEND, DAILY, FOODS, GUIDE, ITEM, ITEMS, SAY, THEME, THEMES, TITLES } from '../data.js';
 import { eng, showScene } from '../three/core.js';
@@ -28,33 +28,35 @@ function cardHtml() {
     <div class="hm-st"><div class="fu"><i>${ic('bowl')}</i><span>포만감</span>${bar(S.full, 100, 'gold')}<b id="g-full">${S.full}</b></div><div class="bo"><i>${cur('bond')}</i><span>친밀도</span>${bar(S.bond, 100, 'pink')}<b>${S.bond}</b></div></div></header>`;
 }
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
-let fab = false, care = false, edit = false, sel = null, say = '', sayT = 0, box = 'item', seenGuest = false;
+let fab = false, care = false, edit = false, leaving = false, sel = null, say = '', sayT = 0, box = 'item', seenGuest = false;
 const GUESTS = ['fox', 'penguin', 'duck', 'koala', 'deer', 'otter', 'owl', 'panda'];
 const speak = (list, t = 4) => { say = sayAs(typeof list === 'string' ? list : pickOne(list)); sayT = t; const b = $('#say'); if (b) { b.textContent = say; b.hidden = false; } };
 
 screen('home', {
-  code: 'S-01', title: '홈 (3D 방)', over: true, tab: 'home', cls: 'home', hideTab: () => edit,
-  html: () => edit ? editHtml() : `${cardHtml()}
+  code: 'S-01', title: '홈 (3D 방)', over: true, tab: 'home', cls: 'home', hideTab: () => edit || leaving,
+  html: () => leaving ? `<button class="walk-skip" data-a="door-skip" aria-label="이동 장면 건너뛰기"><span>누르면 건너뛰어요</span></button>` : edit ? editHtml() : `${cardHtml()}
     ${SPOTS.map(([id, n, i]) => `<button class="spot" id="sp-${id}" data-a="spot" data-v="${id}" hidden>${ic(i)}<span>${n}</span></button>`).join('')}
     <div id="say" class="bubble small" ${say ? '' : 'hidden'}>${esc(say)}</div><button id="gst" class="gst" data-a="guest" hidden>${ic('gift')}<span>손님</span></button>
     ${care ? careHtml() : ''}
     ${readyRewards().length && !care ? `<button class="claim" data-a="claim-all">${ic('gift')}모아 받기 <b>${readyRewards().length}</b></button>` : ''}
     ${care ? '' : `<div class="fab ${fab ? 'open' : ''}">${fab ? `<div class="fabs">${[...(S.remote ? [['remote', '원격 기능', 'link']] : []), ['today', '오늘 할 일', 'list'], ['weight', '체중', 'scale'], ['quest', '퀘스트', 'flag'], ['diary', '일기', 'pen'], ['deco', '꾸미기', 'sofa'], ['dex', '도감', 'book']].map(([v, n, i]) => `<button data-a="short" data-v="${v}"><span>${n}</span><i>${ic(i)}</i></button>`).join('')}</div>` : ''}<button class="fabb" data-a="fab" aria-expanded="${fab}" aria-label="바로가기">${ic(fab ? 'x' : 'grid')}<small>${fab ? '닫기' : '바로가기'}</small></button></div>`}`,
-  init() { fab = care = edit = false; sel = null; say = ''; },
+  init(p) { fab = care = edit = false; leaving = !!p.arrive; sel = null; say = ''; },
   enter(p) {
-    setMood('home'); const R = scenes.room;
+    setMood('home'); const R = scenes.room, arrive = p.arrive; delete p.arrive;   // 한 번만 보여 줘요 (날씨를 바꾸거나 뒤로 와도 되풀이하지 않게)
     if (!seenGuest || Math.random() < .35) { if (!S.guest) S.guest = pickOne(GUESTS.filter(g => g !== S.animal)); seenGuest = true; }
     showScene(R, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight(), items: S.room.items, guest: S.guest, pose: p.welcome ? 'happy' : null });
-    R.onTap = (w, a) => { if (edit) return; if (w === 'animal') { care = true; fab = false; R.react('wave', 1.4); sfx('meow'); draw(); } else if (w === 'guest') greet(); else if (w === 'door-open') sfx('pop'); else if (SPOT_GO[w]) { sfx('good'); go(SPOT_GO[w]); } else if (w === 'use') { if (USE_SAY[a]) speak(USE_SAY[a], 5); } else if (care || fab) { care = fab = false; draw(); } };
-    R.onSelect = it => { sel = it; if (edit) draw(); }; R.onMoved = () => { save(); if (edit) draw(); }; R.onBlocked = () => toast('다른 물건과 겹쳐요');
+    R.onTap = (w, a) => { if (edit) return; if (w === 'animal') { care = true; fab = false; R.react('wave', 1.4); sfx('meow'); draw(); } else if (w === 'guest') greet(); else if (w === 'door-open') { sfx('pop'); leaving = true; care = fab = false; say = ''; draw(); } else if (w === 'door-fade') walkFade(true); else if (w === 'home-in') { sfx('pop'); leaving = false; draw(); speak('다녀왔어! 역시 집이 최고야~', 4); streakFx(); } else if (SPOT_GO[w]) { sfx('good'); go(SPOT_GO[w]); } else if (w === 'use') { if (USE_SAY[a]) speak(USE_SAY[a], 5); } else if (care || fab) { care = fab = false; draw(); } };
+    R.onSelect = it => { sel = it; if (edit) draw(); }; R.onMoved = () => { save(); if (edit) draw(); }; R.onBlocked = why => toast({ door: '문 앞 빨간 구역에는 가구를 놓을 수 없어요', wall: '창과 문, 다른 물건 위에는 걸 수 없어요' }[why] || '다른 물건과 겹쳐요');
+    if (R.tidied) { const t = R.tidied; if (t.out.length) S.room.items = S.room.items.filter(d => !t.out.includes(d)); save(); toast(t.out.length ? '문 앞에 있던 가구를 보관함에 넣었어요' : '문 앞에 있던 가구를 옆으로 옮겼어요', 3200); }
     speak(p.welcome ? SAY.happy : S.full < 25 ? SAY.hungry : planDays().includes(new Date().getDay()) ? SAY.idle : SAY.rest, 6); eng.after = follow; if (S.guest) tabbar();
+    walkFade(false); if (arrive) { R.arrive(); return; }
     if (p.edit) { startEdit(); } if (p.welcome) setTimeout(() => toast('튜토리얼 끝! 이제 마음껏 돌아다녀요'), 500); else if (!p.edit) streakFx();
   },
-  leave() { eng.after = null; if (edit) { edit = false; scenes.room.setEdit(false); save(); } const r = scenes.room; care = r.care = false; r.onTap = r.onSelect = r.onMoved = r.onBlocked = null; },
+  leave() { eng.after = null; leaving = false; walkFade(false); if (edit) { edit = false; scenes.room.setEdit(false); save(); } const r = scenes.room; care = r.care = false; r.onTap = r.onSelect = r.onMoved = r.onBlocked = null; },
 });
 function follow(dt) { // 말풍선과 손님 단추가 동물을 따라다녀요
   scenes.room.care = care;
-  const R = scenes.room, b = $('#say'); sayT -= dt; if (sayT <= 0) { if (say) { say = ''; sayT = 5 + Math.random() * 6; } else if (!edit) speak(S.full < 25 ? SAY.hungry : SAY.idle); }
+  if (leaving) return; const R = scenes.room, b = $('#say'); sayT -= dt; if (sayT <= 0) { if (say) { say = ''; sayT = 5 + Math.random() * 6; } else if (!edit) speak(S.full < 25 ? SAY.hungry : SAY.idle); }
   if (b) b.hidden = !say || fab;
   if (b && say) { const p = R.headPos(), w = b.offsetWidth / 2 + 10; b.style.transform = `translate(${Math.max(w, Math.min(eng.w - w, p.x))}px, ${Math.max(186, p.y - 8)}px) translate(-50%, -100%)`; }
   const offN = { l: 0, r: 0 };   // 화면 밖 입구는 가장자리에 차례로 세워서 서로 겹치지 않게 해요
@@ -72,6 +74,7 @@ function careHtml() {
     <div class="row care-b"><button class="btn sm white grow" data-a="pet">쓰다듬기</button><button class="btn sm white grow" data-a="ball">놀아주기</button><button class="btn sm grow" data-a="tab" data-v="chars">대표 바꾸기</button></div></section>`;
 }
 on({
+  'door-skip': () => scenes.room.skipTrip(),
   fab: () => { fab = !fab; draw(); }, spot: v => { if (scenes.room.visit(v)) { sfx('tap'); speak({ door: '운동하러 가자!', calendar: '기록 보러 갈까?', phone: '친구한테 전화해 볼까?' }[v], 3); } }, 'care-x': () => { care = false; draw(); }, guest: greet,
   feed: v => { if (!S.foods[v]) { modal({ title: '먹이가 없어요', body: '상점 교환소의 먹이 칸에서 살 수 있어요.', btns: [{ t: '닫기', c: 'white' }, { t: '먹이 사러 가기', f: () => go('interior', { cat: 'food' }) }] }); return; } if (S.full >= 100) { speak('배불러서 더는 못 먹어!'); return; } feed(v); speak('냠냠…', 3); scenes.room.feedAt(() => { speak(SAY.fed); sfx('good'); }); draw(); },
   pet: () => { scenes.room.react('pet', 2); speak(SAY.pet); sfx('meow'); }, ball: () => { scenes.room.react('ball', 3.4); speak(SAY.ball); sfx('jump'); },

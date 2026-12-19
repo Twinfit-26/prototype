@@ -70,9 +70,15 @@ const listeners = new Set(); export const onGo = f => listeners.add(f);
 export function go(id, p = {}, { replace = false, back = false } = {}) {
   const s = SC[id]; if (!s) return; closeSheet(); const old = SC[cur_.id]; if (old && old.leave) old.leave();
   if (!back && !replace && cur_.id && !SC[cur_.id].noHist) { hist.push({ id: cur_.id, p: cur_.p }); if (hist.length > 30) hist.shift(); }
-  cur_.id = id; cur_.p = p; if (s.init) s.init(p); draw(true); listeners.forEach(f => f(s)); const h = '#' + id; if (location.hash !== h) history.replaceState(null, '', h);
+  cur_.from = cur_.id; cur_.id = id; cur_.p = p; if (s.init) s.init(p); draw(true); listeners.forEach(f => f(s)); const h = '#' + id; if (location.hash !== h) history.replaceState(null, '', h);
 }
 export function back(def = 'home') { const h = hist.pop(); if (h && SC[h.id]) go(h.id, h.p, { back: true }); else go(def, {}, { back: true }); }
+/* 문을 드나들 때 화면이 밝아졌다가 다음 화면이 나타나요 */
+let fadeEl = null;
+export function walkFade(v) {
+  if (v) { if (fadeEl) return; fadeEl = document.createElement('div'); fadeEl.className = 'walk-fade'; $('#phone').append(fadeEl); return; }
+  const el = fadeEl; fadeEl = null; if (el) { el.classList.add('out'); setTimeout(() => el.remove(), 450); }
+}
 export const clearHist = () => { hist.length = 0; };
 export function draw(first) {
   const s = SC[cur_.id], v = $('#view'); if (!s) return; const y = v.scrollTop; v.className = (s.over ? 'over' : 'page') + (first ? ' in' : '') + (s.cls ? ' ' + s.cls : '');

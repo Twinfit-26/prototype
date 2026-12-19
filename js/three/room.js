@@ -1,5 +1,5 @@
 /* 홈 3D 방: 넓은 방 안을 걸어 다니고 카메라가 따라가요 · 창밖 날씨 · 문(운동) · 가구 쓰기 · 손님 · 꾸미기. 친구 방 구경도 같은 장면이에요 */
-import { T, G, Kit, VCS, Burst, canvasTex, flatMat, damp, clamp, toScreen } from './core.js';
+import { T, G, Kit, VCS, Burst, canvasTex, flatMat, damp, clamp, lerp, toScreen } from './core.js';
 import { makeActor } from './actors.js';
 import { itemMesh, FLAT, WALL } from './furniture.js';
 import { Outdoor } from './outdoor.js';
@@ -8,6 +8,8 @@ import { ITEM, THEME } from '../data.js';
 const W = 5.2, BZ = -3.4, FZ = 16, H = 6.6;                 // 방 크기: x -5.2~5.2, 뒷벽 z -3.4. 옆벽과 바닥은 카메라 뒤까지 이어져서 벽 밖이 안 보여요
 export const AREA = { x: 4.85, z0: -2.95, z1: 3.1 };         // 물건을 놓고 동물이 다니는 범위
 export const DOOR = { x: 2.8, w: .58, h: 2.3 };              // 나가는 문 (뒷벽). w = 절반 너비
+const STAND = 1.25;                                          // 문을 여닫을 때 서는 자리(벽에서 떨어진 거리). 문짝이 도는 반지름보다 멀어요
+export const KEEP = { w: .88, d: 2.2 };                       // 문 앞 비움 구역: 절반 너비 · 벽에서 나온 깊이. 가구를 놓을 수 없어요
 const WINS = [{ x: 0, w: .95 }, { x: -3.75, w: .7 }], WY0 = 1.5, WY1 = 2.95;   // 창 두 개
 const WALL_Y = { calendar: 1.5 };                            // 벽에 거는 물건의 높이(아랫변)
 const PC = new T.Vector3(0, 0, 1.3), CAM_Z = 9.05, FOV = 40, TAN = Math.tan(FOV / 2 * Math.PI / 180), PI = Math.PI;
@@ -38,15 +40,22 @@ export const canUse = id => !!USE[id];
 const flagTex = () => canvasTex(256, 160, (x, w, h) => { x.fillStyle = '#e2652c'; x.fillRect(0, 0, w, h); x.fillStyle = '#c9521f'; x.fillRect(0, h - 22, w, 22); x.fillStyle = '#fff6ec'; x.font = '700 46px Jua, sans-serif'; x.textAlign = 'center'; x.fillText('TWINFIT', w / 2, 76); x.font = '700 24px Jua, sans-serif'; x.fillText('오늘도 한 판!', w / 2, 112); });
 const zzTex = () => canvasTex(160, 128, (x) => { x.fillStyle = '#fff'; x.strokeStyle = '#5b78c9'; x.lineWidth = 7; x.lineJoin = 'round'; x.textAlign = 'center'; for (const [s, a, b] of [[40, 46, 108], [58, 92, 78], [78, 122, 60]]) { x.font = `700 ${s}px Jua, sans-serif`; x.strokeText('z', a, b); x.fillText('z', a, b); } });
 
+/* 꾸미기 때 문 앞 바닥에 깔리는 빨간 빗금 구역 */
+const keepTex = () => canvasTex(352, 440, (x, w, h) => {
+  x.fillStyle = 'rgba(255,70,70,.42)'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.34)'; x.lineWidth = 20; for (let i = -h; i < w; i += 62) { x.beginPath(); x.moveTo(i, h); x.lineTo(i + h, 0); x.stroke(); }
+  x.strokeStyle = '#e02f2f'; x.lineWidth = 16; x.strokeRect(8, 8, w - 16, h - 16); x.fillStyle = '#e02f2f'; x.fillRect(36, h / 2 - 62, w - 72, 124); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 50px Jua, sans-serif'; x.fillText('문 앞', w / 2, h / 2 - 26); x.font = '700 40px Jua, sans-serif'; x.fillText('가구 금지', w / 2, h / 2 + 28);
+});
+
 export class RoomScene {
   constructor() {
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(FOV, .5, .1, 80); this.scene.background = new T.Color(0x3a2a22); this.burst = new Burst(this.scene, 60);
     this.h = new T.HemisphereLight(0xfff4e4, 0xb98a62, 1.55); this.d = new T.DirectionalLight(0xfff0d2, 2.2); this.d.position.set(3.2, 6.4, 5.4); this.d.castShadow = true; this.d.shadow.mapSize.set(2048, 2048); this.d.shadow.normalBias = .03; this.d.shadow.bias = -.0006; Object.assign(this.d.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: .5, far: 26 }); this.p = new T.PointLight(0xffc98a, 0, 6, 1.6); this.p.position.set(-1.6, 1.5, -.4); this.scene.add(this.h, this.d, this.p);
-    this.shell = new T.Group(); this.scene.add(this.shell); this.out = new Outdoor(BZ); this.scene.add(this.out.g);   // 창밖 풍경(진짜 3D)
+    this.shell = new T.Group(); this.scene.add(this.shell); this.out = new Outdoor(BZ, DOOR.x); this.scene.add(this.out.g);   // 창밖 풍경(진짜 3D)
      this.items = []; this.ray = new T.Raycaster(); this.floor = new T.Plane(new T.Vector3(0, 1, 0), 0); this.back = new T.Plane(new T.Vector3(0, 0, 1), -BZ); this.actor = null; this.guest = null; this.edit = false; this.sel = null;
     this.cx = 0; this.cz = CAM_Z; this.look = 0; this.lookT = 0; this.panX = 0; this.lim = 3; this.doorA = 0; this.doorT = 0; this.seat = null; this.tw = null;
     this.ring = new T.Mesh(new T.RingGeometry(.2, .26, 30), flatMat(0xffffff, { transparent: true, opacity: 0, depthWrite: false })); this.ring.rotation.x = -PI / 2; this.ring.position.y = .03; this.scene.add(this.ring);
     this.plate = new T.Mesh(G.plane(), new T.MeshBasicMaterial({ color: 0x57d9a3, transparent: true, opacity: .45, depthWrite: false })); this.plate.rotation.x = -PI / 2; this.plate.position.y = .016; this.plate.visible = false; this.scene.add(this.plate);
+    this.keep = new T.Mesh(G.plane(), new T.MeshBasicMaterial({ map: keepTex(), transparent: true, opacity: .8, depthWrite: false, toneMapped: false })); this.keep.rotation.x = -PI / 2; this.keep.position.set(DOOR.x, .06, BZ + KEEP.d / 2); this.keep.scale.set(KEEP.w * 2, KEEP.d, 1); this.keep.renderOrder = 2; this.keep.visible = false; this.scene.add(this.keep);
     this.drops = new T.InstancedMesh(G.plane(), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .85 }), 60); this.drops.visible = false; this.drops.frustumCulled = false; this.dp = Array.from({ length: 60 }, () => [Math.random(), Math.random(), .6 + Math.random() * .6]); this.scene.add(this.drops); this.o3 = new T.Object3D();
     this.bowl = itemMesh('bowl'); this.bowl.visible = false; this.scene.add(this.bowl); this.onTap = null;
     /* 이불 볼록이(침대에 누우면 몸을 덮어요) · 잠꼬대 */
@@ -85,12 +94,11 @@ export class RoomScene {
     for (const [x, y, c] of [[-2.35, 2.25, 0x7fd0b8], [4.75, 1.95, 0xffc93d]]) k.add(R(.42, .52, .05, .02), 0xfff6e8, { p: [x, y, BZ + .03] }).add(R(.32, .42, .02, .01), c, { p: [x, y, BZ + .06] }).add(G.sph(10, 8), 0xfff2dd, { p: [x, y - .05, BZ + .07], s: [.1, .09, .012] });
     const own = (m, r) => { m.userData.own = 1; m.receiveShadow = !!r; this.shell.add(m); return m; };
     own(new T.Mesh(f.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .62 })), 1); own(new T.Mesh(k.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 })), 1);
-    this.out.build(th.out, weather, this.night);
-    /* 문짝 (왼쪽 경첩을 축으로 열려요) · 문밖 빛 */
-    const dc = { wood: 0x3f9f8a, mint: 0xe2714a, sea: 0xf3b23c, night: 0xff8fa8 }[theme], dk = new Kit();
+    this.out.build(th.out, weather, this.night); this.scene.background.set(this.out.top);   // 문밖으로 나갔을 때 하늘 그림 위쪽까지 같은 색으로 이어져요
+    /* 문짝 (왼쪽 경첩을 축으로 열려요). 문밖은 outdoor.js의 계단과 길이 그대로 보여요 */
+    const dc = th.door, dk = new Kit();
     dk.add(R(dw * 2, dh, .07, .03), dc, { p: [dw, dh / 2, 0] }).add(R(dw * 2 - .24, dh * .34, .03, .02), dc, { p: [dw, dh * .25, .032], top: 0xffffff }).add(G.cyl(.22, .22, .03, 26), 0xcdeeff, { p: [dw, dh * .72, .034], r: [PI / 2, 0, 0], top: 0xcdeeff }).add(G.tor(.22, .03, 6.283, 26), th.trim, { p: [dw, dh * .72, .05] }).add(R(.03, .4, .012, .005), th.trim, { p: [dw, dh * .72, .05] }).add(R(.4, .03, .012, .005), th.trim, { p: [dw, dh * .72, .05] }).add(G.sph(12, 8), 0xffc93d, { p: [dw * 2 - .13, dh * .46, .075], s: .055, top: 0xffe58a });
     this.door = own(new T.Mesh(dk.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .72 })), 1); this.door.castShadow = true; this.door.position.set(dx - dw, 0, BZ - .04); this.door.rotation.y = -this.doorA * 1.3;
-    const lit = own(new T.Mesh(new T.PlaneGeometry(dw * 2 + .3, dh + .2), new T.MeshBasicMaterial({ color: this.night ? 0x39407e : weather === 'clear' ? 0xd9f2ff : 0xc2ced6, toneMapped: false }))); lit.position.set(dx, dh / 2, BZ - .32);
     const fl = own(new T.Mesh(new T.PlaneGeometry(.78, .5), new T.MeshStandardMaterial({ map: flagTex(), roughness: .9 })), 1); fl.position.set(4.25, 2.6, BZ + .04); fl.rotation.z = -.05;
     if (!this.night && weather === 'clear') for (const { x: X } of WINS) for (let i = 0; i < 2; i++) { const s = own(new T.Mesh(new T.PlaneGeometry(.72, 1.1), new T.MeshBasicMaterial({ color: 0xffe3a6, transparent: true, opacity: .2, blending: T.AdditiveBlending, depthWrite: false }))); s.rotation.set(-PI / 2, 0, .22); s.position.set(X - .62 + i * .82, .012, BZ + 2.2 + i * .12); }
     this.h.intensity = this.night ? 1.2 : weather === 'clear' ? 1.55 : 1.25; this.h.color.set(this.night ? 0xb9b4ff : 0xfff4e4); this.d.intensity = this.night ? 1.25 : weather === 'clear' ? 2.2 : 1.3; this.d.color.set(this.night ? 0xbfc4ff : 0xfff0d2); this.p.intensity = this.night ? 9 : 0;
@@ -98,7 +106,7 @@ export class RoomScene {
   }
   /* o: {theme, weather, night, items, animal, skin, body, guest, friend, pose} */
   enter(o) {
-    this.o = o; this.seat = null; this.tw = null; this.bump.visible = this.zz.visible = false; this.build(o.theme, o.weather || 'clear', !!o.night); this.setItems(o.items || []); if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body); this.scale(this.actor, .98); this.actor.root.position.set(.1, 0, .7); this.scene.add(this.actor.root);
+    this.endTrip(); this.o = o; this.seat = null; this.tw = null; this.bump.visible = this.zz.visible = false; this.build(o.theme, o.weather || 'clear', !!o.night); this.setItems(o.items || []); this.tidied = o.friend ? null : this.tidy(); if (this.actor) this.actor.dispose(); this.actor = makeActor(o.animal, o.skin, o.body); this.scale(this.actor, .98); this.actor.root.position.set(.1, 0, .7); this.scene.add(this.actor.root);
     this.ai = { mode: 'idle', t: 1.5, tx: 0, tz: 0, stuck: 0 }; this.ry = 0; this.setGuest(o.guest); this.setEdit(false); this.bowl.visible = false; this.cx = this.panX = .1; this.cz = CAM_Z; this.look = 0; this.doorA = this.doorT = 0; if (this.door) this.door.rotation.y = 0; if (o.pose) { this.actor.play(o.pose); this.ai.t = 3; } this.setParty(o.party, o.cap);
   }
   scale(a, s) { a.root.scale.multiplyScalar(s); }
@@ -118,22 +126,49 @@ export class RoomScene {
   mk(d) { const m = itemMesh(d.id), wall = WALL.has(d.id); m.position.set(d.x, wall ? WALL_Y[d.id] || 1.5 : FLAT.has(d.id) ? .002 : 0, wall ? BZ + .012 : d.z); m.rotation.y = wall ? 0 : d.r || 0; this.scene.add(m); return { d, m }; }
   lampOn() { const l = this.items.find(i => i.d.id === 'lamp') || this.items.find(i => i.d.id === 'campfire'); if (l) { this.p.position.set(l.d.x, 1.2, l.d.z + .1); this.p.intensity = this.night ? 10 : 1.6; } else this.p.intensity = this.night ? 6 : 0; }
   /* ---------- 꾸미기 ---------- */
-  setEdit(v) { if (v) this.leave(true); this.edit = v; this.sel = null; this.plate.visible = false; this.grab = null; if (v) this.panX = this.cx; }
+  setEdit(v) { if (v) this.leave(true); this.edit = v; this.keep.visible = v; this.sel = null; this.plate.visible = false; this.grab = null; if (v) this.panX = this.cx; }
   add(d) { const it = this.mk(d), wall = WALL.has(d.id); this.items.push(it); this.select(it); for (let i = 0; i < 120 && !this.valid(it); i++) { d.x = wall ? (Math.random() * 2 - 1) * (W - .6) : clamp(this.cx + (Math.random() * 2 - 1) * (1.2 + i * .04), -AREA.x + .3, AREA.x - .3); if (!wall) d.z = AREA.z0 + .4 + Math.random() * (AREA.z1 - AREA.z0 - .6); this.sync(it); } this.sync(it); this.lampOn(); return this.valid(it); }
   remove(it) { it.m.removeFromParent(); this.items = this.items.filter(x => x !== it); this.select(null); this.lampOn(); }
   select(it) { this.sel = it; this.sync(it); if (this.onSelect) this.onSelect(it); }
   half(it) { const [w, d] = ITEM[it.d.id].size, c = Math.abs(Math.cos(it.d.r || 0)), s = Math.abs(Math.sin(it.d.r || 0)); return [(w * c + d * s) / 2, (w * s + d * c) / 2]; }
+  /* 문 앞 비움 구역에 걸치나요? (밟고 다니는 러그 · 매트와 벽걸이는 빼요) */
+  inKeep(it) { if (FLAT.has(it.d.id) || WALL.has(it.d.id)) return false; const [a, b] = this.half(it); return Math.abs(it.d.x - DOOR.x) < KEEP.w + a && it.d.z - b < BZ + KEEP.d; }
+  /* 예전에 문 앞에 놓아 둔 가구는 가장 가까운 빈자리로 옮겨요. 자리가 없으면 out에 담아 보관함으로 보내요 */
+  tidy() {
+    const r = { moved: 0, out: [] };
+    for (const it of this.items.filter(i => this.inKeep(i))) {
+      const { x, z } = it.d, [a, b] = this.half(it); let best = null, bd = 1e9;
+      for (let X = -W + a + .05; X <= W - a - .05; X += .15) for (let Z = BZ + b + .08; Z <= AREA.z1 + .4; Z += .15) { const e = Math.hypot(X - x, Z - z); if (e >= bd) continue; it.d.x = X; it.d.z = Z; if (this.valid(it)) { bd = e; best = [X, Z]; } }
+      if (best) { it.d.x = +best[0].toFixed(3); it.d.z = +best[1].toFixed(3); it.m.position.x = it.d.x; it.m.position.z = it.d.z; r.moved++; } else { it.d.x = x; it.d.z = z; it.m.removeFromParent(); this.items = this.items.filter(i => i !== it); r.out.push(it.d); }
+    }
+    if (r.moved || r.out.length) this.lampOn(); return r.moved || r.out.length ? r : null;
+  }
+  /* 가구를 돌아서 가는 길: 바닥을 0.25칸으로 나눠 가장 짧은 길을 찾고, 곧게 갈 수 있는 곳은 이어요. 길이 없으면 null */
+  route(tx, tz) {
+    const S = .25, p = this.actor.root.position, nx = Math.floor(AREA.x * 2 / S) + 1, nz = Math.floor((AREA.z1 + .5 - AREA.z0) / S) + 1, X = i => -AREA.x + i % nx * S, Z = i => AREA.z0 + Math.floor(i / nx) * S;
+    const box = this.items.filter(o => !FLAT.has(o.d.id) && !WALL.has(o.d.id)).map(o => [o.d.x, o.d.z, ...this.half(o)]), hit = (x, z, m) => box.some(([a, b, c, d]) => Math.abs(x - a) < c + m && Math.abs(z - b) < d + m);
+    const clear = (x0, z0, x1, z1) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .06); for (let i = 0; i <= n; i++) if (hit(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n, .21)) return false; return true; };
+    if (clear(p.x, p.z, tx, tz)) return [[tx, tz]];
+    const N = nx * nz, free = Array.from({ length: N }, (_, i) => !hit(X(i), Z(i), .24)), near = (x, z) => { let b = -1, e = 1e9; for (let i = 0; i < N; i++) if (free[i]) { const q = Math.hypot(X(i) - x, Z(i) - z); if (q < e) { e = q; b = i; } } return b; };
+    const s = near(p.x, p.z), g = near(tx, tz); if (s < 0 || g < 0) return null; const dist = new Array(N).fill(1e9), from = new Array(N).fill(-1), todo = new Set([s]); dist[s] = 0;
+    while (todo.size) {
+      let c = -1; for (const i of todo) if (c < 0 || dist[i] < dist[c]) c = i; todo.delete(c); if (c === g) break; const cx = c % nx, cz = Math.floor(c / nx);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const x = cx + a, z = cz + b, i = z * nx + x; if ((!a && !b) || x < 0 || z < 0 || x >= nx || z >= nz || !free[i] || (a && b && (!free[cz * nx + x] || !free[z * nx + cx]))) continue; const q = dist[c] + Math.hypot(a, b); if (q < dist[i] - 1e-9) { dist[i] = q; from[i] = c; todo.add(i); } }
+    }
+    if (dist[g] >= 1e9) return null; const pts = [[tx, tz]]; for (let i = g; i >= 0; i = from[i]) pts.unshift([X(i), Z(i)]);
+    const out = []; let at = pts[0], i = 0; out.push(at); while (i < pts.length - 1) { let j = pts.length - 1; while (j > i + 1 && !clear(at[0], at[1], ...pts[j])) j--; i = j; at = pts[i]; out.push(at); } return out;
+  }
   valid(it) {
     if (FLAT.has(it.d.id)) return true; const [a, b] = this.half(it), wall = WALL.has(it.d.id), x = it.d.x;
     if (wall && (WINS.some(w => Math.abs(x - w.x) < w.w + a + .12) || Math.abs(x - DOOR.x) < DOOR.w + a + .14)) return false;     // 창·문 위에는 못 걸어요
-    if (!wall && Math.abs(x - DOOR.x) < DOOR.w + a && it.d.z - b < BZ + 1) return false;                                                 // 문 앞은 비워 둬요
+    if (this.inKeep(it)) return false;                                                                                                // 문 앞은 비워 둬요
     return !this.items.some(o => { if (o === it || FLAT.has(o.d.id) || WALL.has(o.d.id) !== wall) return false; const [c, d] = this.half(o); return Math.abs(o.d.x - x) < (a + c) * .86 && (wall || Math.abs(o.d.z - it.d.z) < (b + d) * .86); });
   }
   sync(it) {
     this.plate.visible = !!it; if (!it) return; const [a, b] = this.half(it), wall = WALL.has(it.d.id); it.d.x = clamp(it.d.x, -W + a + .05, W - a - .05);
     if (wall) { it.d.z = BZ; it.d.r = 0; it.m.position.x = it.d.x; this.plate.position.set(it.d.x, .016, BZ + .3); this.plate.scale.set(a * 2 + .12, .46, 1); }
     else { it.d.z = clamp(it.d.z, BZ + b + .08, AREA.z1 + .4); it.m.position.x = it.d.x; it.m.position.z = it.d.z; it.m.rotation.y = it.d.r || 0; this.plate.position.set(it.d.x, .016, it.d.z); this.plate.scale.set(a * 2 + .12, b * 2 + .12, 1); }
-    this.plate.material.color.set(this.valid(it) ? 0x57d9a3 : 0xff5a5a);
+    this.plate.material.color.set(this.valid(it) ? 0x57d9a3 : 0xff5a5a); this.keep.material.opacity = this.inKeep(it) ? 1 : .8;
   }
   turnSel() { if (!this.sel || WALL.has(this.sel.d.id)) return; this.sel.d.r = ((this.sel.d.r || 0) + PI / 4) % (PI * 2); this.sync(this.sel); }
   /* ---------- 손가락 ---------- */
@@ -153,7 +188,7 @@ export class RoomScene {
     else if (p.moved > 8) { const ax = this.actor.root.position.x; this.look = clamp(clamp(ax, -this.lim, this.lim) + this.look - dx * k, -this.lim, this.lim) - clamp(ax, -this.lim, this.lim); this.lookT = 4; }
   }
   up() {
-    const p = this.pt; this.pt = null; if (!p) return; if (this.edit) { if (this.grab && this.sel) { if (!this.valid(this.sel)) { Object.assign(this.sel.d, this.prev); this.sync(this.sel); if (this.onBlocked) this.onBlocked(); } if (this.onMoved) this.onMoved(); } this.grab = null; return; }
+    const p = this.pt; this.pt = null; if (!p || this.trip) return; if (this.edit) { if (this.grab && this.sel) { if (!this.valid(this.sel)) { const why = this.inKeep(this.sel) ? 'door' : WALL.has(this.sel.d.id) ? 'wall' : 'item'; Object.assign(this.sel.d, this.prev); this.sync(this.sel); if (this.onBlocked) this.onBlocked(why); } if (this.onMoved) this.onMoved(); } this.grab = null; return; }
     if (p.moved > 8) return; const R = this.cast(p.x, p.y, p.w, p.h), near = a => a && R.ray.distanceToPoint(a.root.position.clone().add(new T.Vector3(0, .5, 0))) < .42;
     if (near(this.actor)) { this.tell('animal'); return; } if (near(this.guest)) { this.tell('guest'); return; } if (this.o.friend) return;
     const hit = R.intersectObjects([...this.items.filter(i => !FLAT.has(i.d.id) || USE[i.d.id]).map(i => i.m), this.door], false)[0];
@@ -188,13 +223,47 @@ export class RoomScene {
   }
   /* 문 · 달력 · 전화기로 가요. 다 가면 onTap으로 알려요 */
   visit(id) {
-    if (this.edit || this.o.friend) return false; const A = this.actor;
-    if (id === 'door') { this.leave(); this.lookT = 0; this.go(DOOR.x, BZ + .8, () => { this.ry = PI; this.doorT = 1; this.tell('door-open'); A.play('wave'); this.ai = { mode: 'act', t: .55, then: () => { this.ai = { mode: 'go', tx: DOOR.x, tz: BZ - .3, free: true, stuck: 0, t: 0, then: () => this.tell('door') }; } }; }); return true; }
+    if (this.edit || this.trip || this.o.friend) return false; const A = this.actor;
+    if (id === 'door') { this.leave(); this.lookT = 0; this.walk(DOOR.x, BZ + STAND, () => this.startTrip(), 1); return true; }
     const it = this.items.find(i => i.d.id === id); if (!it) return false; this.leave(); this.lookT = 0;
     const [x, z] = id === 'calendar' ? [it.d.x, BZ + .72] : this.at(it, 0, .66), face = id === 'calendar' ? PI : (it.d.r || 0) + PI;
     this.go(x, z, () => { this.ry = face; A.play(id === 'calendar' ? 'front' : 'wave'); this.ai = { mode: 'act', t: .5, then: () => this.tell(id) }; }); return true;
   }
-  spot(id) { if (!this.o || this.o.friend) return null; if (id === 'door') return toScreen(new T.Vector3(DOOR.x, DOOR.h + .34, BZ + .1), this.camera); const it = this.items.find(i => i.d.id === id); return it ? toScreen(id === 'calendar' ? new T.Vector3(it.d.x, WALL_Y.calendar + 1.02, BZ + .1) : new T.Vector3(it.d.x, 1.16, it.d.z), this.camera) : null; }
+  /* 가구를 돌아서 (tx, tz)까지 걸어간 뒤 then. door = 문으로 가는 중(카메라가 미리 다가가요) */
+  walk(tx, tz, then, door) { const way = this.route(tx, tz) || [[tx, tz]], step = () => { const [x, z] = way.shift(); this.go(x, z, way.length ? step : then); if (door) { this.ai.door = 1; this.ai.fast = true; } }; step(); }
+  /* 집으로 들어오기: 나가는 장면을 거꾸로 돌려요. 카메라가 달려오는 동물을 보며 문 안으로 물러나요 */
+  arrive() {
+    this.leave(true); const z = BZ + STAND, cz = this.cz = CAM_Z + (z - .4) * .45; this.lim = Math.max(0, W - (cz - BZ) * TAN * this.camera.aspect * .66); const cx = this.cx = this.panX = clamp(DOOR.x, -this.lim, this.lim);
+    this.doorA = this.doorT = 1.24; this.ry = 0; this.actor.root.rotation.y = 0;
+    this.trip = { in: 1, t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 2.5 : 0, x0: DOOR.x, d0: -STAND, cam: new T.Vector3(cx, 3.55, cz), at: new T.Vector3(cx, 1.12, cz - 10.05) };
+  }
+  /* 다 들어오면 방 안쪽으로 걸어가 인사해요. 문은 동물이 비켜서면 닫혀요 */
+  settle() {
+    this.endTrip(); for (const it of this.items) it.m.visible = true; if (this.guest) this.guest.root.visible = true; this.look = this.lookT = 0;
+    const [x, z] = [[1.1, .6], [.1, .7], [1.8, -.6]].find(([a, b]) => this.open(a, b) && this.route(a, b)) || [DOOR.x, BZ + 1.8];
+    this.walk(x, z, () => { this.ry = 0; this.actor.play('wave'); this.ai = { mode: 'act', t: 1.8 }; }); this.tell('home-in');
+  }
+  /* 문밖으로 나가기: 문이 열리면 동물이 계단을 올라 운동장 입구로 달리고, 카메라도 문을 지나 따라가요 (약 2.5초) */
+  startTrip() {
+    const c = this.camera, p = this.actor.root.position; this.doorT = 1.24; this.seat = null; this.tw = null;
+    this.trip = { t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 2.1 : 0, x0: p.x, d0: BZ - p.z, cam: c.position.clone(), at: new T.Vector3(this.cx, 1.12, this.cz - 10.05) }; this.tell('door-open');
+  }
+  /* 눌러서 건너뛰기: 화면이 밝아지는 부분부터 이어서 끝내요 */
+  skipTrip() { if (this.trip) this.trip.t = Math.max(this.trip.t, this.trip.in ? 2.5 : 2.1); }
+  endTrip() { this.trip = null; this.out.lift(0); if (this.camera.fov !== FOV) { this.camera.fov = FOV; this.camera.updateProjectionMatrix(); } }
+  travel(dt) {
+    const q = this.trip, A = this.actor, c = this.camera, sm = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); }; q.t += dt; const k = q.k = q.in ? Math.max(0, 2.5 - q.t) : q.t;   // k = 장면 속 시각. 들어올 때는 거꾸로 흘러요
+    const u = clamp((k - .3) / 2.2, 0, 1), d = lerp(q.d0, this.out.goal, u * (1.3 - .3 * u)), x = lerp(q.x0, DOOR.x, Math.min(1, u * 5)), y = this.out.heightAt(d);
+    A.play(u > 0 ? 'run' : 'idle', { speed: 1.35 }); A.root.position.set(x, y, BZ - d); const w0 = ((q.in ? 0 : PI) - A.root.rotation.y + PI * 3) % (PI * 2) - PI; A.root.rotation.y += w0 * Math.min(1, dt * 12);
+    /* 카메라: 1.15초 동안 문 앞까지 다가가고, 그다음은 동물 뒤를 따라가요. 문을 지날 때 높이는 문틀(2.3)보다 낮아요 */
+    const w = sm(k / 1.15), cd = lerp(BZ - q.cam.z, d - 2.6, w), cy = lerp(q.cam.y, 1.6 + .55 * sm(cd / 2), w); c.position.set(lerp(q.cam.x, DOOR.x, w), cy, BZ - cd);
+    c.lookAt(lerp(q.at.x, DOOR.x, w), lerp(q.at.y, y + .85, w), lerp(q.at.z, BZ - d - 1, w)); c.fov = lerp(FOV, 58, w); c.updateProjectionMatrix(); this.out.lift(w);
+    for (const it of this.items) if (!FLAT.has(it.d.id)) { const [a, b] = this.half(it); it.m.visible = !(Math.abs(it.d.x - DOOR.x) < a + .5 && c.position.z < it.d.z + b + 1.3); }   // 카메라 길을 막는 가구는 잠깐 숨겨요
+    if (this.guest) this.guest.root.visible = !(Math.abs(this.guest.root.position.x - DOOR.x) < .9 && c.position.z < this.guest.root.position.z + 1.6);
+    if (q.in) { if (q.t >= 2.5) this.settle(); return; }
+    if (q.t >= 2.1 && !q.fade) { q.fade = 1; this.tell('door-fade'); } if (q.t >= 2.5 && !q.done) { q.done = 1; this.tell('door'); }
+  }
+  spot(id) { if (!this.o || this.trip || this.o.friend) return null; if (id === 'door') return toScreen(new T.Vector3(DOOR.x, DOOR.h + .34, BZ + .1), this.camera); const it = this.items.find(i => i.d.id === id); return it ? toScreen(id === 'calendar' ? new T.Vector3(it.d.x, WALL_Y.calendar + 1.02, BZ + .1) : new T.Vector3(it.d.x, 1.16, it.d.z), this.camera) : null; }
   react(name, dur = 1.6, then) { this.leave(); this.ai = { mode: 'act', t: dur, then }; this.actor.play(name); this.face(0); if (name === 'happy' || name === 'pet') this.hearts(); }
   hearts() { this.burst.emit(this.actor.root.position.clone().add(new T.Vector3(0, 1.1, 0)), { n: 10, colors: [0xff7fa0, 0xffb3c9, 0xffffff], speed: 1, up: 2, size: .08, life: .9, grav: 1.5 }); }
   feedAt(then) { this.leave(true); const ap = this.actor.root.position, z = Math.min(AREA.z1, ap.z + .1), x = clamp(ap.x + (ap.x > this.cx ? -.5 : .5), -AREA.x + .4, AREA.x - .4); this.bowl.position.set(x, 0, z); this.bowl.visible = true; this.ai = { mode: 'go', tx: x + (x > ap.x ? -.36 : .36), tz: z, stuck: 0, t: 0, then: () => { this.actor.root.rotation.y = Math.atan2(x - ap.x, z - ap.z); this.ry = this.actor.root.rotation.y; this.ai = { mode: 'act', t: 2.6, then: () => { this.bowl.visible = false; this.react('happy', 1.4); if (then) then(); } }; this.actor.play('eat'); } }; }
@@ -221,13 +290,15 @@ export class RoomScene {
   headPos(cam = this.camera) { const s = this.seat, p = this.actor.root.position.clone(); if (s && s.u.lie && !this.tw) { const [x, z] = this.at(s.it, 0, -.45); p.set(x, 1.25, z); } else p.y += 1.22; return toScreen(p, cam); }
   guestPos() { if (!this.guest) return null; const p = this.guest.root.position.clone(); p.y = 1.2; return toScreen(p, this.camera); }
   update(dt, t) {
-    if (this.party) { for (let i = 1; i < this.party.length; i++) this.party[i] && this.party[i].update(dt); } else if (!this.edit) this.live(dt); else this.actor.play('idle'); this.actor.update(dt); if (this.guest) this.guest.update(dt); this.burst.update(dt); this.out.update(dt, t);
+    if (this.party) { for (let i = 1; i < this.party.length; i++) this.party[i] && this.party[i].update(dt); } else if (this.trip) this.travel(dt); else if (!this.edit) this.live(dt); else this.actor.play('idle'); this.actor.update(dt); if (this.guest) this.guest.update(dt); this.burst.update(dt); this.out.update(dt, t);
     if (this.ringT > 0) { this.ringT -= dt * 1.6; this.ring.material.opacity = Math.max(0, this.ringT); this.ring.scale.setScalar(1 + (1 - this.ringT) * .9); } else this.ring.material.opacity = 0;
-    if (this.drops.visible) { const rain = this.weather === 'rain'; this.dp.forEach((q, i) => { const [x0, x1, y0, y1] = this.wbox[i % this.wbox.length]; q[1] -= dt * (rain ? 1.9 : .28) * q[2]; if (q[1] < 0) { q[1] = 1; q[0] = Math.random(); } this.o3.position.set(x0 + (x1 - x0) * q[0] + (rain ? 0 : Math.sin(t + i) * .03), y0 + (y1 - y0) * q[1], BZ - .12); this.o3.scale.set(rain ? .009 : .034, rain ? .13 : .034, 1); this.o3.updateMatrix(); this.drops.setMatrixAt(i, this.o3.matrix); }); this.drops.instanceMatrix.needsUpdate = true; }
+    if (this.drops.visible) { const rain = this.weather === 'rain', far = this.trip && this.trip.k > .8; this.dp.forEach((q, i) => { const [x0, x1, y0, y1] = this.wbox[i % this.wbox.length]; q[1] -= dt * (rain ? 1.9 : .28) * q[2]; if (q[1] < 0) { q[1] = 1; q[0] = Math.random(); } this.o3.position.set(x0 + (x1 - x0) * q[0] + (rain ? 0 : Math.sin(t + i) * .03), y0 + (y1 - y0) * q[1], BZ - .12); if (far) this.o3.position.set(DOOR.x + (q[0] - .5) * 4, q[1] * 4.4, BZ - .9 - i % 12 * .5); this.o3.scale.set(rain ? .009 : .034, rain ? .13 : .034, 1); this.o3.updateMatrix(); this.drops.setMatrixAt(i, this.o3.matrix); }); this.drops.instanceMatrix.needsUpdate = true; }
+    if (this.doorT && !this.trip && !(this.ai && this.ai.door) && this.actor.root.position.z > BZ + 1.5) this.doorT = 0;
     if (this.door) { this.doorA = damp(this.doorA, this.doorT, 8, dt); this.door.rotation.y = -this.doorA * 1.3; }
+    if (this.trip) return;
     /* 카메라: 동물을 가운데에 두고 따라가요. 벽 밖이 보이지 않게 옆으로는 방 안에서만 움직여요 */
     const c = this.camera, e = this.ed = damp(this.ed || 0, this.edit ? 1 : 0, 5, dt), n = this.nr = damp(this.nr || 0, this.care && !this.edit ? 1 : 0, 5, dt), pm = this.party ? 1 : 0, ar = pm ? PC : this.actor.root.position;
-    this.cz = damp(this.cz, this.edit ? CAM_Z + .5 : CAM_Z + (clamp(ar.z, AREA.z0, AREA.z1 + .5) - .4) * .45, 3, dt); const cz = this.cz - e * .2 - n * 1.6;
+    this.cz = damp(this.cz, this.edit ? CAM_Z + .5 : CAM_Z + (clamp(ar.z, AREA.z0, AREA.z1 + .5) - .4) * .45 - (this.ai && this.ai.door ? 2.4 : 0), 3, dt); const cz = this.cz - e * .2 - n * 1.6;
     this.lim = Math.max(0, W - (cz - BZ) * TAN * c.aspect * .66);
     if (this.edit && this.grab && this.pt) { const u = this.pt.x / this.pt.w; if (u < .12 || u > .88) { this.panX = clamp(this.panX + (u < .5 ? -1 : 1) * dt * 2.6, -this.lim, this.lim); this.drag(); } }
     if (!this.pt && (this.lookT -= dt) <= 0) this.look = damp(this.look, 0, 3.5, dt);
