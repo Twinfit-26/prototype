@@ -20,7 +20,7 @@ import { showPointer } from './screens/shop.js';
 import './screens/settings.js';
 
 /* 아래 홈 버튼: 있던 곳(집 · 광장)으로 가요. 이미 광장이면 집으로 걸어가요 */
-on({ 'home-tab': () => { if (!S) return; if (cur_.id === 'hub') { closeSheet(); exercise.hubGo('home'); } else run('tab', here.id); }, tab: v => { if (!S && v !== 'title') return; closeSheet(); if (cur_.id === v) { draw(true); return; } if (['home', 'hub', 'story', 'workout', 'multi', 'gacha'].includes(v)) clearHist(); go(v); }, back: () => back() });
+on({ 'home-tab': () => { if (!S) return; if (cur_.id === 'hub') { closeSheet(); exercise.hubGo('home'); } else run('tab', here.id); }, tab: v => { if (!S && v !== 'title') return; closeSheet(); if (cur_.id === v) { draw(true); return; } if (['home', 'hub', 'story', 'workout', 'friends', 'gacha'].includes(v)) clearHist(); go(v); }, back: () => back() });
 
 /* ---------- 목업 안내판: PC는 왼쪽, 휴대폰은 '목업' 손잡이 ---------- */
 const JUMP = [['home', 'S-01', '홈'], ['hub', 'S-02', '광장'], ['story', 'S-02', '스토리'], ['challenge', 'S-03', '도전'], ['mini', 'S-04', '미니게임'], ['body', 'S-05', '몸 변화'], ['workout', 'S-06', '기록 달력'], ['journal', 'S-07', '회고록'], ['multi', 'S-08', '멀티플레이'], ['friends', 'S-09', '친구 관리'], ['rank', 'S-10', '주간 랭킹'], ['gacha', 'S-11', '뽑기'], ['interior', 'S-12', '교환소'], ['chars', 'S-13', '캐릭터'], ['quest', 'S-14', '퀘스트·출석'], ['settings', 'S-15', '내 정보'], ['result', 'S-16', '운동 결과'], ['signup', 'S-17', '회원가입'], ['play', 'S-18', '운동 중'], ['lobby', 'S-19', '대기방']];

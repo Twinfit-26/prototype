@@ -1,4 +1,4 @@
-/* 하단 메뉴 「친구」: S-08 멀티플레이 · S-09 친구 관리 · S-10 주간 랭킹 · S-19 대기방 */
+/* 하단 메뉴 「친구」: S-09 친구 관리(처음 보이는 화면) · S-10 주간 랭킹 · S-08 멀티플레이 · S-19 대기방 */
 import { $, $$, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast } from '../ui.js';
 import { S, MOCK, friendOf, friendRoom, giveTitle, markGuide, save, weekRange } from '../state.js';
 import { EMOTES, findEmote } from '../emotes.js';
@@ -8,7 +8,7 @@ import { scenes, me, isNight } from '../scenes.js';
 import { setMood, sfx } from '../audio.js';
 import { startCoop, startDuel } from './play.js';
 
-const frSeg = v => seg(v, [['multi', '멀티플레이'], ['friends', '친구 관리'], ['rank', '주간 랭킹']], 'tab');
+const frSeg = v => seg(v, [['friends', '친구 관리'], ['rank', '주간 랭킹'], ['multi', '멀티플레이']], 'tab');
 const ago = h => h === 0 ? '지금 접속 중' : h < 24 ? `${h}시간 전` : `${Math.floor(h / 24)}일 전`, av = (f, c = '') => `<span class="av ${c}">${th('a', `${f.animal}:${f.skin || 'basic'}`)}${f.on === 0 ? '<i class="on"></i>' : ''}</span>`;
 
 /* ---------- S-08 ---------- */

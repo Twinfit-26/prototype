@@ -19,8 +19,8 @@ function streakFx() {
   el.onclick = close; $('#phone').append(el); setTimeout(() => sfx('star'), 260); setTimeout(close, 3400);
 }
 
-/* 방 안의 입구: 문 = 운동 · 달력 = 기록 · 전화기 = 친구 */
-const SPOTS = [['door', '운동', 'dumbbell'], ['calendar', '기록', 'cal'], ['phone', '친구', 'phone']], SPOT_GO = { door: 'hub', calendar: 'workout', phone: 'multi' };
+/* 방 안의 입구: 문 = 광장 · 달력 = 기록 · 전화기 = 친구 */
+const SPOTS = [['door', '광장', 'door'], ['calendar', '기록', 'cal'], ['phone', '친구', 'phone']], SPOT_GO = { door: 'hub', calendar: 'workout', phone: 'friends' };
 const USE_SAY = { bed: '쿨쿨… 5분만 더…', sofa: '역시 소파가 최고야~', desk: '운동 계획 짜는 중!', treadmill: '헛둘, 헛둘!', cattower: '여기가 제일 높아!', gymball: '통통, 균형 잡기!', cushion: '폭신폭신~', mat: '하나, 둘, 셋…!', bag: '원투, 원투!', mirror: '오늘도 멋진걸?', rack: '으쌰, 번쩍!', kettle: '으쌰!', fridge: '뭐 먹을 거 없나…', campfire: '따뜻하다~', aquarium: '안녕, 물고기야!', trophy: '내가 1등!', shelf: '무슨 책 읽을까?' };
 /* 상단 상태 카드: 프로필 · 레벨과 경험치 · 재화 · 포만감과 친밀도를 한 장에 */
 function cardHtml() {

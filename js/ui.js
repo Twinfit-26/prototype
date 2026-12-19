@@ -86,9 +86,9 @@ export function draw(first) {
   const s = SC[cur_.id], v = $('#view'); if (!s) return; const y = v.scrollTop; v.className = (s.over ? 'over' : 'page') + (first ? ' in' : '') + (s.cls ? ' ' + s.cls : '');
   v.innerHTML = s.html(cur_.p); v.scrollTop = first ? 0 : y; if (first && s.enter) s.enter(cur_.p); if (s.mount) s.mount(cur_.p, first); fillThumbs(v); tabbar();
 }
-const TABS = [['story', '운동', 'dumbbell', 'ex'], ['workout', '기록', 'note', 'rec'], ['home', '홈', 'home', 'home'], ['multi', '친구', 'people', 'fr'], ['gacha', '상점', 'bag', 'shop']];
+const TABS = [['story', '운동', 'dumbbell', 'ex'], ['workout', '기록', 'note', 'rec'], ['home', '홈', 'home', 'home'], ['friends', '친구', 'people', 'fr'], ['gacha', '상점', 'bag', 'shop']];
 export function tabbar() {
   const b = $('#tabbar'), s = SC[cur_.id]; b.hidden = !S || s.tab === undefined || s.noTab || !!(s.hideTab && s.hideTab()); if (b.hidden) return; const n = readyRewards().length, f = S.requests.length + S.invites.length;
-  b.innerHTML = TABS.map(([id, name, icon, t]) => { const mid = t === 'home', c = mid ? n : t === 'fr' ? f : 0, o = s.tab === t; return `<button class="${mid ? 'mid' : ''} ${o ? 'on' : ''}" data-a="${mid ? 'home-tab' : 'tab'}" data-v="${id}" ${o ? 'aria-current="page"' : ''}><span class="tk">${ic(icon)}</span><span class="nm">${name}</span>${c ? `<span class="n" aria-label="새 소식 ${c}개">${c}</span>` : ''}</button>`; }).join('');
+  b.innerHTML = TABS.map(([id, name, icon, t]) => { const mid = t === 'home', c = mid ? n : t === 'fr' ? f : 0, o = s.tab === t; return `<button class="${o ? 'on' : ''}" data-a="${mid ? 'home-tab' : 'tab'}" data-v="${id}" ${o ? 'aria-current="page"' : ''}><span class="tk">${ic(icon)}</span><span class="nm">${name}</span>${c ? `<span class="n" aria-label="새 소식 ${c}개">${c}</span>` : ''}</button>`; }).join('');
 }
 export const expLine = () => `${fmt(S.exp)} / ${fmt(needExp(S.lv))}`;

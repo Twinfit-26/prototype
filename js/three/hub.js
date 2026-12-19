@@ -28,7 +28,7 @@ const M = new T.Matrix4(), M2 = new T.Matrix4(), Q = new T.Quaternion(), E = new
 
 /* 섬 모델 파일. 앱을 켠 뒤 뒤에서 미리 받고, 못 받으면 다음에 광장에 올 때 다시 받아요 */
 let src = null;
-export const loadHub = () => src || (src = new T.GLTFLoader().loadAsync('assets/hub.glb?v=4').then(g => { const m = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) m[o.userData.name || o.name] = { geo: o.geometry, mat: o.matrixWorld.clone() }; }); return m; }, e => { src = null; throw e; }));
+export const loadHub = () => src || (src = new T.GLTFLoader().loadAsync('assets/hub.glb?v=5').then(g => { const m = {}; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) m[o.userData.name || o.name] = { geo: o.geometry, mat: o.matrixWorld.clone() }; }); return m; }, e => { src = null; throw e; }));
 
 /* ---------- 물 ---------- */
 const wrap = (x, w, h, f) => { for (const a of [-w, 0, w]) for (const b of [-h, 0, h]) { x.save(); x.translate(a, b); f(); x.restore(); } };
