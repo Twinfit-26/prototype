@@ -1,6 +1,6 @@
 /* S-18 운동 중 (스토리 · 도전 · 미니게임 · 보스 · 대결 · 협동) 과 S-16 결과 */
-import { $, $$, bar, closeModal, cur, draw, esc, fmt, go, ic, modal, on, price, screen, stars, th, toast, needMoney, back } from '../ui.js';
-import { S, MOCK, adTicket, buyTicket, diffK, entriesLeft, finish, friendOf, nowStage, save, stageOpen, useEntry, markGuide, rewardText, sayAs } from '../state.js';
+import { $, $$, bar, clearHist, closeModal, cur, draw, esc, fmt, go, ic, modal, on, price, screen, stars, th, toast, needMoney, back } from '../ui.js';
+import { S, MOCK, adTicket, buyTicket, diffK, dkey, entriesLeft, finish, friendOf, nowStage, save, stageOpen, useEntry, markGuide, rewardText, sayAs } from '../state.js';
 import { STAGE, STAGES, CHAPTERS, CHALLENGES, MOVE, MOVES, ANIMAL, AD_STORY_MAX, TICKET_PRICE, RARITY } from '../data.js';
 import { eng, hideScene, hitStop, showScene, clamp } from '../three/core.js';
 import { COMBO_HEX, comboStep } from '../three/run.js';
@@ -295,18 +295,21 @@ screen('result', {
 });
 on({
   'r-again': () => { const g = R.g; if (g.mode === 'story') startStage(g.stage, { tutorial: g.tutorial, free: freeRetry(), retry: (g.retry || 0) + 1 }); else if (g.mode === 'mini') startMini(g.move); else if (g.mode === 'duel') startDuel(g.foe.id); else if (g.mode === 'coop') startCoop(g.mates.map(m => m.id)); else startChallenge(g.mode); },
-  'r-next': () => { const n = STAGES[STAGE[R.stage].k + 1]; startStage(n.id); }, 'r-map': () => go('story'), 'r-rank': () => go('challenge', { k: R.mode, rank: 1 }), 'r-mini': () => go('mini'), 'r-multi': () => go('multi'), 'r-home': () => go('home', { welcome: 1 }), 'r-exit': () => { if (S.set.warm) go('cool', {}, { replace: true }); else goodbye(); },
+  'r-next': () => { const n = STAGES[STAGE[R.stage].k + 1]; startStage(n.id); }, 'r-map': () => go('story'), 'r-rank': () => go('challenge', { k: R.mode, rank: 1 }), 'r-mini': () => go('mini'), 'r-multi': () => go('multi'), 'r-home': () => go('home', { welcome: 1 }), 'r-exit': () => { sfx('good'); go('home'); toast('수고했어요! 오늘 기록은 기록 탭에서 볼 수 있어요'); },
+  'app-exit': () => modal({ title: '앱을 끝낼까요?', body: coolDue() ? '끝내기 전에 22초 동안 숨을 골라요. 건너뛸 수도 있어요.' : '오늘 기록은 모두 저장돼 있어요.', btns: [{ t: '더 할래요', c: 'white' }, { t: '끝내기', f: () => { if (!coolDue()) { goodbye(); return; } S.daily.cooled = 1; save(); go('cool', {}, { replace: true }); } }] }),
   'r-share': () => { if (making || !R) return; making = true; shareCard(cardOf()).catch(e => { console.warn('자랑 카드', e); toast('카드를 만들지 못했어요'); }).finally(() => { making = false; }); }, 'cool-skip': () => goodbye(),
 });
 let making = false;
-function goodbye() { sfx('good'); go('home'); toast('수고했어요! 오늘 기록은 기록 탭에서 볼 수 있어요'); }
+/* 정리 운동을 보여 줄 때: 오늘 운동을 했고, 오늘 아직 안 했고, 설정이 켜져 있을 때 */
+const coolDue = () => S.set.warm && !S.daily.cooled && S.logs.some(l => l.d === dkey());
+function goodbye() { sfx('good'); clearHist(); go('title'); toast('오늘도 수고했어요. 또 만나요!'); }
 
-/* ---------- 정리 운동: 「운동 끝내고 나가기」를 누르면 숨을 고르고 홈으로 가요 (22초, 건너뛰기 · 설정에서 끄기) ---------- */
+/* ---------- 정리 운동: 내 정보의 「앱 끝내기」를 누르면 하루에 한 번만 숨을 고르고 첫 화면으로 가요 (22초, 건너뛰기 · 설정에서 끄기) ---------- */
 const COOL = [['들이쉬어요', 4, 'in', 'stretch', .25], ['천천히 내쉬어요', 4, 'out', 'idle', .7], ['들이쉬어요', 4, 'in', 'stretch', .25], ['천천히 내쉬어요', 4, 'out', 'idle', .7], ['옆구리를 늘려요', 6, 'side', 'bend', .35]];
 let coolTm = 0;
 screen('cool', {
   code: 'S-16', title: '정리 운동', over: true, noHist: true, cls: 'cool',
-  html: () => `<div class="bubble rb"><b>${sayAs('숨을 고르자!')}</b></div><div class="r-card"><p class="tiny">정리 운동</p><div class="breath" id="br"><i></i><b class="num" id="br-n"></b></div><h2 id="br-t"></h2><button class="btn white wide" data-a="cool-skip">건너뛰고 홈으로 가기</button></div>`,
+  html: () => `<div class="bubble rb"><b>${sayAs('숨을 고르자!')}</b></div><div class="r-card"><p class="tiny">정리 운동</p><div class="breath" id="br"><i></i><b class="num" id="br-n"></b></div><h2 id="br-t"></h2><button class="btn white wide" data-a="cool-skip">건너뛰고 끝내기</button></div>`,
   enter() {
     setMood('home'); showScene(scenes.show, { ...me(), pose: 'idle', bg: 'mint', view: [.245, 8.2], auto: false, ry: 0 }); clearTimeout(coolTm); let i = -1, left = 0;
     const tick = () => { if (!$('#br')) return; if (left <= 0) { i++; if (i >= COOL.length) { goodbye(); return; } const [t, n, c, pose, speed] = COOL[i]; left = n; set('#br-t', t); $('#br').className = `breath ${c}`; if (scenes.show.actor) scenes.show.actor.play(pose, { speed }); speak(t, { rate: .95 }); } set('#br-n', left); left--; coolTm = setTimeout(tick, 1000); };

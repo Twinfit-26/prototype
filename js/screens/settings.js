@@ -11,7 +11,7 @@ import { planSheet } from './record.js';
 const WD = ['일', '월', '화', '수', '목', '금', '토'], title = () => TITLES.find(t => t.id === S.title);
 const row = (a, icon, n, v) => `<button class="li" data-a="${a}"><span class="q-i">${ic(icon)}</span><div class="grow"><b>${n}</b><span class="tiny">${v}</span></div>${ic('next')}</button>`;
 /* 켜고 끄는 운동 설정 */
-const TOG = [['voice', 'bell', '음성 구령', '동작 이름과 횟수를 소리 내어 읽어 줘요'], ['ghost', 'run', '지난 내 기록과 달리기', '레이싱에서 최고 기록의 내가 반투명하게 같이 뛰어요'], ['warm', 'clock', '준비 · 정리 운동', '첫 운동 앞 20초, 끝내고 나갈 때 22초']];
+const TOG = [['voice', 'bell', '음성 구령', '동작 이름과 횟수를 소리 내어 읽어 줘요'], ['ghost', 'run', '지난 내 기록과 달리기', '레이싱에서 최고 기록의 내가 반투명하게 같이 뛰어요'], ['warm', 'clock', '준비 · 정리 운동', '첫 운동 앞 20초, 앱을 끝낼 때 하루 한 번 22초']];
 screen('settings', {
   code: 'S-15', title: '내 정보 · 설정', tab: 'home',
   html: () => `${head('내 정보', 1)}<section class="card prof"><span class="av l">${th('a', S.animal + ':' + me().skin)}</span><div class="grow"><small class="tag or">${title().name}</small><h3>Lv.${S.lv} ${esc(S.name)}</h3><p class="tiny">${bodyName()} 체형 · 친구 코드 ${S.code}</p>${bar(S.exp, needExp(S.lv), 'blue')}<p class="tiny num">경험치 ${expLine()} · 다음 레벨에 코인 50</p></div></section>
@@ -20,7 +20,7 @@ screen('settings', {
     <section class="card"><h3>소리</h3><p class="tiny">환경음은 창밖의 비 · 바람 · 파도 · 새 소리예요.</p>${[['bgm', '배경음'], ['sfx', '효과음'], ['amb', '환경음']].map(([k, n]) => `<label class="vol"><span>${n}</span><input type="range" min="0" max="100" value="${S.set[k]}" data-vol="${k}"><b class="num">${S.set[k]}</b></label>`).join('')}</section>
     <section class="card"><h3>운동</h3><div class="list">${row('alarm', 'bell', '운동 알림', S.set.alarm ? `매일 ${S.set.time} · ${planDays().map(d => WD[d]).join(' ')}` : '꺼져 있어요')}${row('plan', 'flag', '운동 플랜', `${PLANS.find(p => p.n === S.plan).name}${S.planNext ? ` → 다음 주부터 ${PLANS.find(p => p.n === S.planNext).name}` : ` (${planDays().map(d => WD[d]).join(' · ')})`}`)}<div class="li"><span class="q-i">${ic('shield')}</span><div class="grow"><b>무릎·허리 보호</b><span class="tiny">점프 같은 동작을 무릎 들기로 바꿔요</span></div>${sw(S.protect, 'protect', '무릎·허리 보호')}</div>${TOG.map(([k, i, n, t]) => `<div class="li"><span class="q-i">${ic(i)}</span><div class="grow"><b>${n}</b><span class="tiny">${t}</span></div>${sw(S.set[k], 'set-' + k, n)}</div>`).join('')}</div></section>
     <section class="card"><h3>개인 정보 · 도움</h3><div class="list">${row('share', 'people', '기록 공개', [['weight', '체중'], ['workout', '운동'], ['journal', '회고록']].filter(([k]) => S.share[k]).map(x => x[1]).join(' · ') || '아무것도 공개하지 않아요')}${row('ask', 'mail', '문의 · 건의', S.inquiries.length ? `보낸 문의 ${S.inquiries.length}개` : '궁금한 점을 보내 주세요')}</div></section>
-    <div class="row out"><button class="btn link" data-a="logout">로그아웃</button><button class="btn link red" data-a="quit-acc">탈퇴</button></div>`,
+    <button class="btn white wide" data-a="app-exit">${ic('out')}앱 끝내기</button><div class="row out"><button class="btn link" data-a="logout">로그아웃</button><button class="btn link red" data-a="quit-acc">탈퇴</button></div>`,
   enter() { setMood('home'); }, mount() { document.querySelectorAll('[data-vol]').forEach(i => { i.oninput = () => { S.set[i.dataset.vol] = +i.value; i.nextElementSibling.textContent = i.value; }; i.onchange = () => { save(); sfx('good'); }; }); },
 });
 on({
