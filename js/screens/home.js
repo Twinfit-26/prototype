@@ -102,7 +102,7 @@ on({
   'ed-done': () => { edit = false; sel = null; scenes.room.setEdit(false); sayT = 0; save(); draw(); toast('방을 저장했어요'); speak('와, 방이 멋져졌어!'); },
   'ed-tab': v => { box = v; draw(); }, 'ed-turn': () => { scenes.room.turnSel(); if (!scenes.room.valid(sel)) { for (let i = 0; i < 7 && !scenes.room.valid(sel); i++) scenes.room.turnSel(); } save(); },
   'ed-put': () => { const it = sel; S.room.items = S.room.items.filter(d => d !== it.d); scenes.room.remove(it); sel = null; sfx('pick'); save(); edDraw(); },
-  'ed-add': v => { const d = { id: v, x: +(scenes.room.cx || 0).toFixed(2), z: .6, r: 0 }; S.room.items.push(d); if (!scenes.room.add(d)) { S.room.items.pop(); scenes.room.remove(sel); sel = null; toast('놓을 자리가 없어요. 물건을 조금 치워 주세요'); } else { sfx('place'); markGuide('g-deco'); } save(); edDraw(); },
+  'ed-add': v => { const d = { id: v, x: +(scenes.room.cx || 0).toFixed(2), z: .6, r: 0 }; S.room.items.push(d); if (!scenes.room.add(d)) { S.room.items.pop(); scenes.room.remove(sel); sel = null; sfx('deny'); toast('놓을 자리가 없어요. 물건을 조금 치워 주세요'); } else { sfx('place'); markGuide('g-deco'); } save(); edDraw(); },
   'ed-shop': () => go('interior'),
   'ed-theme': v => { const t = THEME[v]; if (!S.themes.includes(v)) { modal({ pic: th('t', v), title: t.name, body: `아직 없는 테마예요. 코인 ${fmt(t.price)}개에 살 수 있어요.`, btns: [{ t: '닫기', c: 'white' }, { t: '상점으로', f: () => go('interior', { cat: 'theme' }) }] }); return; } S.room.theme = v; save(); scenes.room.build(v, MOCK.weather, isNight()); scenes.room.lampOn(); sfx('good'); edDraw(); },
 });

@@ -38,9 +38,11 @@ export const head = (title, back) => `<header class="top">${back ? `<div class="
 
 /* ---------- 버튼 연결 ---------- */
 const acts = {};
+/* 버튼 종류마다 다른 소리: 메뉴 이동 = tab · 닫기·뒤로 = back · 고르기·스위치 = toggle · 큰 주황 버튼 = ok · 나머지 = tap (안 되는 버튼 = deny) */
+export const btnSnd = b => b.matches('.back, .h-quit') || b.dataset.a === 'back' ? 'back' : b.closest('#tabbar, .seg') ? 'tab' : b.matches('.sw, .chip, .pick, [aria-pressed]') ? 'toggle' : b.matches('.btn:not(.white, .link, .sm)') ? 'ok' : 'tap';
 export const on = o => Object.assign(acts, o), run = (a, v) => acts[a](v);
 export function initEvents() {
-  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = acts[b.dataset.a]; if (f) { if (!b.dataset.quiet) sfx('tap'); f(b.dataset.v, b, e); } else console.warn('연결 안 된 버튼', b.dataset.a); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = acts[b.dataset.a]; if (f) { if (!b.dataset.quiet) sfx(btnSnd(b)); f(b.dataset.v, b, e); } else console.warn('연결 안 된 버튼', b.dataset.a); });
 }
 
 /* ---------- 창 · 시트 · 알림 ---------- */
@@ -49,19 +51,19 @@ export function modal({ pic = '', title, body = '', btns = [{ t: '확인' }], co
   const m = $('#modal'), id = ++mid; closer = onClose;
   m.innerHTML = `<div class="dim" ${lock ? '' : 'data-x="1"'}></div><div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}">${pic ? `<div class="pic">${pic}</div>` : ''}<h3>${title}</h3>${body ? `<div class="sub">${body}</div>` : ''}<div class="btns ${col ? 'col' : ''}">${btns.map((b, i) => `<button class="btn ${b.c || ''}" data-i="${i}" ${b.off ? 'disabled' : ''}>${b.t}</button>`).join('')}</div></div>`;
   m.classList.add('on'); fillThumbs(m);
-  m.onclick = e => { if (e.target.dataset.x) { closeModal(); return; } const b = e.target.closest('[data-i]'); if (b) { sfx('tap'); const q = btns[b.dataset.i], keep = q.f && q.f() === false; if (!keep && mid === id) closeModal(); } };
+  m.onclick = e => { if (e.target.dataset.x) { sfx('back'); closeModal(); return; } const b = e.target.closest('[data-i]'); if (b) { sfx(b.matches('.white, .link') ? 'back' : 'ok'); const q = btns[b.dataset.i], keep = q.f && q.f() === false; if (!keep && mid === id) closeModal(); } };
 }
 export function closeModal() { const m = $('#modal'); if (!m.classList.contains('on')) return; m.classList.remove('on'); m.innerHTML = ''; const c = closer; closer = null; if (c) c(); }
 let sheetDraw = null;
 export function sheet(title, html, { onClose } = {}) {
   const s = $('#sheet'); sheetDraw = typeof html === 'function' ? html : null; const body = sheetDraw ? sheetDraw() : html; s._close = onClose;
   s.innerHTML = `<div class="dim" data-x="1"></div><section class="sh" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grip"></div>${title ? `<div class="row sb"><h3 class="t">${title}</h3><button class="back" data-x="1" aria-label="닫기" style="margin-top:-12px">${ic('x')}</button></div>` : ''}<div class="sbody">${body}</div></section>`;
-  s.classList.add('on'); fillThumbs(s); s.onclick = e => { if (e.target.closest('[data-x]')) { sfx('tap'); closeSheet(); } };
+  s.classList.add('on'); fillThumbs(s); s.onclick = e => { if (e.target.closest('[data-x]')) { sfx('back'); closeSheet(); } };
 }
 export function redrawSheet() { const b = $('#sheet .sbody'); if (b && sheetDraw) { b.innerHTML = sheetDraw(); fillThumbs(b); } }
 export function closeSheet() { const s = $('#sheet'); if (!s.classList.contains('on')) return; s.classList.remove('on'); s.innerHTML = ''; sheetDraw = null; const c = s._close; s._close = null; if (c) c(); }
 export function toast(t, ms = 2200) { const r = $('#toast'), d = document.createElement('div'); d.textContent = t; r.append(d); while (r.children.length > 2) r.firstChild.remove(); setTimeout(() => d.remove(), ms); }
-export function needMoney(kind) { modal({ title: kind === 'coin' ? '코인이 모자라요' : '구름담요가 모자라요', body: '', btns: [{ t: '닫기', c: 'white' }, { t: '충전하기', f: () => { closeModal(); acts.charge(); return false; } }] }); }
+export function needMoney(kind) { sfx('deny'); modal({ title: kind === 'coin' ? '코인이 모자라요' : '구름담요가 모자라요', body: '', btns: [{ t: '닫기', c: 'white' }, { t: '충전하기', f: () => { closeModal(); acts.charge(); return false; } }] }); }
 
 /* ---------- 화면 이동 ---------- */
 export const SC = {}; export const cur_ = { id: null, p: {} }; const hist = [];

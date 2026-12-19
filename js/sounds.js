@@ -27,4 +27,4 @@ export const BGM = {
   decorate: [60.631429, 0.71],
   tutorial: [58.435442, 0.71],
 };
-export const SFX = ['boss_in', 'buy', 'coin', 'combo', 'count', 'door', 'eat', 'fail', 'go', 'good', 'heart_lost', 'jump', 'lvup', 'meow', 'meow2', 'meow3', 'miss', 'orb', 'perfect', 'pick', 'place', 'pop', 'punch', 'rare', 'record_new', 'rep', 'roll', 'shutter', 'squat', 'stamp', 'star', 'step', 'tap', 'win'];
+export const SFX = ['back', 'boss_in', 'buy', 'coin', 'combo', 'count', 'deny', 'door', 'eat', 'fail', 'go', 'good', 'heart_lost', 'jump', 'lvup', 'meow', 'meow2', 'meow3', 'miss', 'ok', 'orb', 'perfect', 'pick', 'place', 'pop', 'punch', 'rare', 'record_new', 'rep', 'roll', 'shutter', 'squat', 'stamp', 'star', 'step', 'tab', 'tap', 'toggle', 'win'];

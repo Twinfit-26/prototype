@@ -20,11 +20,12 @@ const KIND = { jump: { n: '점프', i: 'up' }, squat: { n: '스쿼트', i: 'down
 const kName = k => k === 'jump' && S.protect ? '무릎 들기' : KIND[k].n, kIcon = k => k === 'jump' && S.protect ? 'knee' : KIND[k].i;
 
 export function startStage(id, o = {}) {
-  const st = STAGE[id]; if (!stageOpen(id)) { toast('앞 스테이지를 깨면 열려요'); return; }
+  const st = STAGE[id]; if (!stageOpen(id)) { sfx('deny'); toast('앞 스테이지를 깨면 열려요'); return; }
   if (!o.tutorial && !o.free) { if (entriesLeft() <= 0) { noEntry(id); return; } useEntry(); }
   begin({ mode: 'story', stage: id, tutorial: o.tutorial, title: `스토리 ${id}`, kind: st.boss ? 'boss' : 'run', retry: o.retry || 0 });
 }
 export function noEntry(id) {
+  sfx('deny');
   const left = AD_STORY_MAX - S.daily.adStory;
   modal({ title: '오늘 입장 횟수를 다 썼어요', body: `하루 3번 제한<br>광고 및 입장권으로 재입장 가능`, col: true, btns: [
     { t: `입장권 사기 ${price('coin', TICKET_PRICE)}`, f: () => { if (!buyTicket()) { needMoney('coin'); return false; } sfx('coin'); toast('입장권을 샀어요'); if (id) startStage(id); else draw(); } },
