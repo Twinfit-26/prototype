@@ -3,6 +3,7 @@ import { T, G, Kit, VCS, Burst, canvasTex, flatMat, damp, clamp, lerp, toScreen 
 import { makeActor } from './actors.js';
 import { itemMesh, FLAT, WALL } from './furniture.js';
 import { Outdoor } from './outdoor.js';
+import { HUB } from './hubmap.js';
 import { ITEM, THEME } from '../data.js';
 
 const W = 5.2, BZ = -3.4, FZ = 16, H = 6.6;                 // 방 크기: x -5.2~5.2, 뒷벽 z -3.4. 옆벽과 바닥은 카메라 뒤까지 이어져서 벽 밖이 안 보여요
@@ -12,6 +13,8 @@ const STAND = 1.25;                                          // 문을 여닫을
 export const KEEP = { w: .88, d: 2.2 };                       // 문 앞 비움 구역: 절반 너비 · 벽에서 나온 깊이. 가구를 놓을 수 없어요
 const WINS = [{ x: 0, w: .95 }, { x: -3.75, w: .7 }], WY0 = 1.5, WY1 = 2.95;   // 창 두 개
 const WALL_Y = { calendar: 1.5 };                            // 벽에 거는 물건의 높이(아랫변)
+/* 문을 드나드는 장면의 시간표(초): 0 문이 열려요 → .3 달려 나가요 → 1.35쯤 카메라도 문을 지나요 → 1.4부터 뒤로 물러나며 광장이 한눈에 보여요 → 3.2 광장 화면. 들어올 때는 BACK부터 거꾸로예요 */
+const END = 3.2, BACK = 2.35, HX = HUB.door[0] - DOOR.x, HZ = HUB.door[1] - BZ, FAR = HUB.door[1] - HUB.start[1], LEAD = HUB.cam;   // HX · HZ = 방 자리 → 광장 자리, FAR = 문에서 광장 첫 자리까지
 const PC = new T.Vector3(0, 0, 1.3), CAM_Z = 9.05, FOV = 40, TAN = Math.tan(FOV / 2 * Math.PI / 180), PI = Math.PI;
 
 /* 가구 쓰기. at = 자리 [x, 높이, z](가구 기준, 앞 = +z) · face = 보는 방향(0 = 가구 앞) · from = 다가서는 자리 후보
@@ -48,9 +51,11 @@ const keepTex = () => canvasTex(352, 440, (x, w, h) => {
 
 export class RoomScene {
   constructor() {
-    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(FOV, .5, .1, 80); this.scene.background = new T.Color(0x3a2a22); this.burst = new Burst(this.scene, 60);
+    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(FOV, .5, .1, 80); this.scene.background = this.bg = new T.Color(0x3a2a22); this.burst = new Burst(this.scene, 60);
     this.h = new T.HemisphereLight(0xfff4e4, 0xb98a62, 1.55); this.d = new T.DirectionalLight(0xfff0d2, 2.2); this.d.position.set(3.2, 6.4, 5.4); this.d.castShadow = true; this.d.shadow.mapSize.set(2048, 2048); this.d.shadow.normalBias = .03; this.d.shadow.bias = -.0006; Object.assign(this.d.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: .5, far: 26 }); this.p = new T.PointLight(0xffc98a, 0, 6, 1.6); this.p.position.set(-1.6, 1.5, -.4); this.scene.add(this.h, this.d, this.p);
-    this.shell = new T.Group(); this.scene.add(this.shell); this.out = new Outdoor(BZ, DOOR.x); this.scene.add(this.out.g);   // 창밖 풍경(진짜 3D)
+    this.shell = new T.Group(); this.scene.add(this.shell); this.out = new Outdoor(BZ); this.scene.add(this.out.g);   // 창밖 풍경(진짜 3D)
+    /* 문밖: 문이 열려 있는 동안 진짜 광장(hub.js)을 방 뒤에 먼저 그려요(under). 문 구멍을 채운 이 막은 색 없이 깊이만 남겨서 그 자리에 광장이 비쳐요. 광장을 아직 못 받았으면 밝은 빛으로 보여요 */
+    this.veil = new T.Mesh(G.plane(), new T.MeshBasicMaterial({ color: 0xfffbef, toneMapped: false })); this.veil.position.set(DOOR.x, 1.15, BZ - .115); this.veil.scale.set(DOOR.w * 2 + .28, 2.7, 1); this.veil.renderOrder = -10; this.veil.visible = false; this.scene.add(this.veil); this.yard = null; this.land = null; this.under = null; this.cover = false; this.warm = 0;
      this.items = []; this.ray = new T.Raycaster(); this.floor = new T.Plane(new T.Vector3(0, 1, 0), 0); this.back = new T.Plane(new T.Vector3(0, 0, 1), -BZ); this.actor = null; this.guest = null; this.edit = false; this.sel = null;
     this.cx = 0; this.cz = CAM_Z; this.look = 0; this.lookT = 0; this.panX = 0; this.lim = 3; this.doorA = 0; this.doorT = 0; this.seat = null; this.tw = null;
     this.ring = new T.Mesh(new T.RingGeometry(.2, .26, 30), flatMat(0xffffff, { transparent: true, opacity: 0, depthWrite: false })); this.ring.rotation.x = -PI / 2; this.ring.position.y = .03; this.scene.add(this.ring);
@@ -85,6 +90,7 @@ export class RoomScene {
     }
     /* 문틀 · 발판 */
     for (const s of [-1, 1]) k.add(R(.14, dh + .08, .22, .03), th.trim, { p: [dx + s * (dw + .05), dh / 2 + .02, BZ + .02] }); k.add(R(dw * 2 + .26, .14, .22, .03), th.trim, { p: [dx, dh + .06, BZ + .02] });
+    k.add(R(dw * 2, .05, .2, .015), th.trim, { p: [dx, -.005, BZ - .03] });   // 문턱
     k.add(R(1.06, .03, .6, .012), 0x5fa58c, { p: [dx, .016, BZ + .58], top: 0x8fd0b4 }).add(R(.8, .032, .38, .01), 0xfff2dd, { p: [dx, .018, BZ + .58], top: 0xfff2dd });
     /* 옆벽 선반·액자 */
     k.push([-W + .03, 0, -.9], PI / 2).add(R(1.2, .06, .26, .02), th.trim === 0xffffff ? 0xd9b98a : th.trim, { p: [0, 1.75, .14] }); [0xe2533f, 0xffc93d, 0x3f86d8, 0x35b58a, 0xff9bb5].forEach((c, i) => k.add(R(.07, .3 + (i % 2) * .05, .18, .01), c, { p: [-.45 + i * .085, 1.94 + (i % 2) * .025, .14] })); k.add(G.cyl(.08, .06, .14, 12), 0xffffff, { p: [.15, 1.85, .14] }).add(G.ico(1), 0x3f8f3a, { p: [.15, 2.0, .14], s: .13, flat: true, top: 0x9bd456 }).add(R(.26, .24, .05, .03), 0xffc93d, { p: [.42, 1.91, .12], r: [0, -.2, 0] }).pop();
@@ -94,8 +100,8 @@ export class RoomScene {
     for (const [x, y, c] of [[-2.35, 2.25, 0x7fd0b8], [4.75, 1.95, 0xffc93d]]) k.add(R(.42, .52, .05, .02), 0xfff6e8, { p: [x, y, BZ + .03] }).add(R(.32, .42, .02, .01), c, { p: [x, y, BZ + .06] }).add(G.sph(10, 8), 0xfff2dd, { p: [x, y - .05, BZ + .07], s: [.1, .09, .012] });
     const own = (m, r) => { m.userData.own = 1; m.receiveShadow = !!r; this.shell.add(m); return m; };
     own(new T.Mesh(f.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .62 })), 1); own(new T.Mesh(k.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .9 })), 1);
-    this.out.build(th.out, weather, this.night); this.scene.background.set(this.out.top);   // 문밖으로 나갔을 때 하늘 그림 위쪽까지 같은 색으로 이어져요
-    /* 문짝 (왼쪽 경첩을 축으로 열려요). 문밖은 outdoor.js의 계단과 길이 그대로 보여요 */
+    this.out.build(th.out, weather, this.night);
+    /* 문짝 (왼쪽 경첩을 축으로 열려요). 문밖은 운동 광장이 그대로 비쳐요 */
     const dc = th.door, dk = new Kit();
     dk.add(R(dw * 2, dh, .07, .03), dc, { p: [dw, dh / 2, 0] }).add(R(dw * 2 - .24, dh * .34, .03, .02), dc, { p: [dw, dh * .25, .032], top: 0xffffff }).add(G.cyl(.22, .22, .03, 26), 0xcdeeff, { p: [dw, dh * .72, .034], r: [PI / 2, 0, 0], top: 0xcdeeff }).add(G.tor(.22, .03, 6.283, 26), th.trim, { p: [dw, dh * .72, .05] }).add(R(.03, .4, .012, .005), th.trim, { p: [dw, dh * .72, .05] }).add(R(.4, .03, .012, .005), th.trim, { p: [dw, dh * .72, .05] }).add(G.sph(12, 8), 0xffc93d, { p: [dw * 2 - .13, dh * .46, .075], s: .055, top: 0xffe58a });
     this.door = own(new T.Mesh(dk.geo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: .72 })), 1); this.door.castShadow = true; this.door.position.set(dx - dw, 0, BZ - .04); this.door.rotation.y = -this.doorA * 1.3;
@@ -224,18 +230,21 @@ export class RoomScene {
   /* 문 · 달력 · 전화기로 가요. 다 가면 onTap으로 알려요 */
   visit(id) {
     if (this.edit || this.trip || this.o.friend) return false; const A = this.actor;
-    if (id === 'door') { this.leave(); this.lookT = 0; this.walk(DOOR.x, BZ + STAND, () => this.startTrip(), 1); return true; }
+    if (id === 'door') { this.leave(); this.lookT = 0; this.unlock(); this.walk(DOOR.x, BZ + STAND, () => this.startTrip(), 1); return true; }
     const it = this.items.find(i => i.d.id === id); if (!it) return false; this.leave(); this.lookT = 0;
     const [x, z] = id === 'calendar' ? [it.d.x, BZ + .72] : this.at(it, 0, .66), face = id === 'calendar' ? PI : (it.d.r || 0) + PI;
     this.go(x, z, () => { this.ry = face; A.play(id === 'calendar' ? 'front' : 'wave'); this.ai = { mode: 'act', t: .5, then: () => this.tell(id) }; }); return true;
   }
   /* 가구를 돌아서 (tx, tz)까지 걸어간 뒤 then. door = 문으로 가는 중(카메라가 미리 다가가요) */
   walk(tx, tz, then, door) { const way = this.route(tx, tz) || [[tx, tz]], step = () => { const [x, z] = way.shift(); this.go(x, z, way.length ? step : then); if (door) { this.ai.door = 1; this.ai.fast = true; } }; step(); }
+  /* 문밖 광장을 준비해요. 문까지 걸어가는 동안 한 번 그려 둬서(warm) 문이 열릴 때 멈칫하지 않아요 */
+  unlock() { if (!this.yard) return; this.land = this.yard(); this.land.dress({ ...this.o, night: !!this.o.night }); this.warm = 2; }
+  ready() { return !!this.land && this.land.state === 'ok' && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
   /* 집으로 들어오기: 나가는 장면을 거꾸로 돌려요. 카메라가 달려오는 동물을 보며 문 안으로 물러나요 */
   arrive() {
     this.leave(true); const z = BZ + STAND, cz = this.cz = CAM_Z + (z - .4) * .45; this.lim = Math.max(0, W - (cz - BZ) * TAN * this.camera.aspect * .66); const cx = this.cx = this.panX = clamp(DOOR.x, -this.lim, this.lim);
-    this.doorA = this.doorT = 1.24; this.ry = 0; this.actor.root.rotation.y = 0;
-    this.trip = { in: 1, t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 2.5 : 0, x0: DOOR.x, d0: -STAND, cam: new T.Vector3(cx, 3.55, cz), at: new T.Vector3(cx, 1.12, cz - 10.05) };
+    this.doorA = this.doorT = 1.24; this.ry = 0; this.actor.root.rotation.y = 0; this.unlock();
+    this.trip = { in: 1, t: this.ready() ? 0 : BACK, x0: DOOR.x, d0: -STAND, cam: new T.Vector3(cx, 3.55, cz), at: new T.Vector3(cx, 1.12, cz - 10.05) };
   }
   /* 다 들어오면 방 안쪽으로 걸어가 인사해요. 문은 동물이 비켜서면 닫혀요 */
   settle() {
@@ -243,25 +252,31 @@ export class RoomScene {
     const [x, z] = [[1.1, .6], [.1, .7], [1.8, -.6]].find(([a, b]) => this.open(a, b) && this.route(a, b)) || [DOOR.x, BZ + 1.8];
     this.walk(x, z, () => { this.ry = 0; this.actor.play('wave'); this.ai = { mode: 'act', t: 1.8 }; }); this.tell('home-in');
   }
-  /* 문밖으로 나가기: 문이 열리면 동물이 계단을 올라 운동장 입구로 달리고, 카메라도 문을 지나 따라가요 (약 2.5초) */
+  /* 문밖으로 나가기: 문이 열리면 광장이 보이고, 동물이 앞마당 길을 달려요. 카메라도 문을 지나 따라가다가 광장 화면의 각도로 이어져요 (약 3초) */
   startTrip() {
     const c = this.camera, p = this.actor.root.position; this.doorT = 1.24; this.seat = null; this.tw = null;
-    this.trip = { t: matchMedia('(prefers-reduced-motion: reduce)').matches ? 2.1 : 0, x0: p.x, d0: BZ - p.z, cam: c.position.clone(), at: new T.Vector3(this.cx, 1.12, this.cz - 10.05) }; this.tell('door-open');
+    this.trip = { t: 0, x0: p.x, d0: BZ - p.z, plain: !this.ready(), cam: c.position.clone(), at: new T.Vector3(this.cx, 1.12, this.cz - 10.05) }; this.tell('door-open');
   }
-  /* 눌러서 건너뛰기: 화면이 밝아지는 부분부터 이어서 끝내요 */
-  skipTrip() { if (this.trip) this.trip.t = Math.max(this.trip.t, this.trip.in ? 2.5 : 2.1); }
-  endTrip() { this.trip = null; this.out.lift(0); if (this.camera.fov !== FOV) { this.camera.fov = FOV; this.camera.updateProjectionMatrix(); } }
+  /* 눌러서 건너뛰기: 나갈 때는 화면이 밝아진 뒤 바로 광장으로, 들어올 때는 바로 방으로 */
+  skipTrip() { const q = this.trip; if (!q) return; if (q.in) q.t = BACK; else if (!q.fade && !q.done) { q.fade = q.t + .4; this.tell('door-fade'); } }
+  endTrip() { this.trip = null; this.under = null; this.cover = false; this.veil.visible = false; this.scene.background = this.bg; if (this.camera.fov !== FOV) { this.camera.fov = FOV; this.camera.updateProjectionMatrix(); } }
   travel(dt) {
-    const q = this.trip, A = this.actor, c = this.camera, sm = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); }; q.t += dt; const k = q.k = q.in ? Math.max(0, 2.5 - q.t) : q.t;   // k = 장면 속 시각. 들어올 때는 거꾸로 흘러요
-    const u = clamp((k - .3) / 2.2, 0, 1), d = lerp(q.d0, this.out.goal, u * (1.3 - .3 * u)), x = lerp(q.x0, DOOR.x, Math.min(1, u * 5)), y = this.out.heightAt(d);
-    A.play(u > 0 ? 'run' : 'idle', { speed: 1.35 }); A.root.position.set(x, y, BZ - d); const w0 = ((q.in ? 0 : PI) - A.root.rotation.y + PI * 3) % (PI * 2) - PI; A.root.rotation.y += w0 * Math.min(1, dt * 12);
-    /* 카메라: 1.15초 동안 문 앞까지 다가가고, 그다음은 동물 뒤를 따라가요. 문을 지날 때 높이는 문틀(2.3)보다 낮아요 */
-    const w = sm(k / 1.15), cd = lerp(BZ - q.cam.z, d - 2.6, w), cy = lerp(q.cam.y, 1.6 + .55 * sm(cd / 2), w); c.position.set(lerp(q.cam.x, DOOR.x, w), cy, BZ - cd);
-    c.lookAt(lerp(q.at.x, DOOR.x, w), lerp(q.at.y, y + .85, w), lerp(q.at.z, BZ - d - 1, w)); c.fov = lerp(FOV, 58, w); c.updateProjectionMatrix(); this.out.lift(w);
+    const q = this.trip, A = this.actor, c = this.camera, sm = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); }; q.t += dt; const k = q.in ? Math.max(0, BACK - q.t) : Math.min(END, q.t);   // k = 장면 속 시각. 들어올 때는 거꾸로 흘러요
+    const u = clamp((k - .3) / 2, 0, 1), d = lerp(q.d0, FAR, u * (1.3 - .3 * u)), x = lerp(q.x0, DOOR.x, Math.min(1, u * 5)), z = BZ - d;
+    A.play(u > 0 && u < 1 ? 'run' : 'idle', { speed: 1.35 }); A.root.position.set(x, 0, z); const w0 = ((q.in ? 0 : u < 1 ? PI : .15) - A.root.rotation.y + PI * 3) % (PI * 2) - PI; A.root.rotation.y += w0 * Math.min(1, dt * 12);
+    /* 카메라: w = 문 앞까지 다가가 동물 뒤를 따라가기(문을 지날 때 높이는 문틀 2.3보다 낮아요) · v = 뒤로 물러나며 광장 화면의 각도로 */
+    const w = q.plain ? 0 : sm(k / 1.35), v = q.plain ? 0 : sm((k - 1.4) / (END - 1.4)), cd = lerp(BZ - q.cam.z, d - 3, w), cy = lerp(q.cam.y, 1.7 + .25 * sm(cd / 2), w), [ox, oy, oz] = LEAD.off, [lx, ly, lz] = LEAD.look;
+    c.position.set(lerp(lerp(q.cam.x, DOOR.x, w), x + ox, v), lerp(cy, .05 + oy, v), lerp(BZ - cd, z + oz, v));
+    c.lookAt(lerp(lerp(q.at.x, DOOR.x, w), x + lx, v), lerp(lerp(q.at.y, .9, w), .05 + ly, v), lerp(lerp(q.at.z, z - 1, w), z + lz, v)); c.fov = lerp(lerp(FOV, 58, w), LEAD.fov, v); c.updateProjectionMatrix(); this.cover = !q.plain && cd > -.3;   // 카메라가 문틀에 닿으면 방은 더 안 보여요
     for (const it of this.items) if (!FLAT.has(it.d.id)) { const [a, b] = this.half(it); it.m.visible = !(Math.abs(it.d.x - DOOR.x) < a + .5 && c.position.z < it.d.z + b + 1.3); }   // 카메라 길을 막는 가구는 잠깐 숨겨요
     if (this.guest) this.guest.root.visible = !(Math.abs(this.guest.root.position.x - DOOR.x) < .9 && c.position.z < this.guest.root.position.z + 1.6);
-    if (q.in) { if (q.t >= 2.5) this.settle(); return; }
-    if (q.t >= 2.1 && !q.fade) { q.fade = 1; this.tell('door-fade'); } if (q.t >= 2.5 && !q.done) { q.done = 1; this.tell('door'); }
+    if (q.in) { if (q.t >= BACK) this.settle(); return; }
+    if (q.plain && !q.fade && q.t >= .5) this.skipTrip(); if (!q.done && (q.fade ? q.t >= q.fade : q.t >= END)) { q.done = 1; if (!q.plain) this.land.led = true; this.tell('door'); }
+  }
+  /* 문이 열려 있는 동안 문 너머 광장을 방 카메라와 같은 자리에서 함께 움직여요 */
+  peek(dt, t) {
+    const q = this.trip; if (q && q.done) return; const H = this.land, open = !!q || this.doorA > .01, on = H && H.state === 'ok' && !(q && q.plain) && (open || this.warm > 0);
+    this.veil.visible = open || !!on; this.veil.material.colorWrite = !on; this.under = on ? H : null; this.scene.background = on ? null : this.bg; if (!q) this.cover = false; if (!on) return; if (this.warm > 0) this.warm--; H.shot(dt, t, this.camera, this.actor, HX, HZ);
   }
   spot(id) { if (!this.o || this.trip || this.o.friend) return null; if (id === 'door') return toScreen(new T.Vector3(DOOR.x, DOOR.h + .34, BZ + .1), this.camera); const it = this.items.find(i => i.d.id === id); return it ? toScreen(id === 'calendar' ? new T.Vector3(it.d.x, WALL_Y.calendar + 1.02, BZ + .1) : new T.Vector3(it.d.x, 1.16, it.d.z), this.camera) : null; }
   react(name, dur = 1.6, then) { this.leave(); this.ai = { mode: 'act', t: dur, then }; this.actor.play(name); this.face(0); if (name === 'happy' || name === 'pet') this.hearts(); }
@@ -292,10 +307,10 @@ export class RoomScene {
   update(dt, t) {
     if (this.party) { for (let i = 1; i < this.party.length; i++) this.party[i] && this.party[i].update(dt); } else if (this.trip) this.travel(dt); else if (!this.edit) this.live(dt); else this.actor.play('idle'); this.actor.update(dt); if (this.guest) this.guest.update(dt); this.burst.update(dt); this.out.update(dt, t);
     if (this.ringT > 0) { this.ringT -= dt * 1.6; this.ring.material.opacity = Math.max(0, this.ringT); this.ring.scale.setScalar(1 + (1 - this.ringT) * .9); } else this.ring.material.opacity = 0;
-    if (this.drops.visible) { const rain = this.weather === 'rain', far = this.trip && this.trip.k > .8; this.dp.forEach((q, i) => { const [x0, x1, y0, y1] = this.wbox[i % this.wbox.length]; q[1] -= dt * (rain ? 1.9 : .28) * q[2]; if (q[1] < 0) { q[1] = 1; q[0] = Math.random(); } this.o3.position.set(x0 + (x1 - x0) * q[0] + (rain ? 0 : Math.sin(t + i) * .03), y0 + (y1 - y0) * q[1], BZ - .12); if (far) this.o3.position.set(DOOR.x + (q[0] - .5) * 4, q[1] * 4.4, BZ - .9 - i % 12 * .5); this.o3.scale.set(rain ? .009 : .034, rain ? .13 : .034, 1); this.o3.updateMatrix(); this.drops.setMatrixAt(i, this.o3.matrix); }); this.drops.instanceMatrix.needsUpdate = true; }
+    if (this.drops.visible) { const rain = this.weather === 'rain'; this.dp.forEach((q, i) => { const [x0, x1, y0, y1] = this.wbox[i % this.wbox.length]; q[1] -= dt * (rain ? 1.9 : .28) * q[2]; if (q[1] < 0) { q[1] = 1; q[0] = Math.random(); } this.o3.position.set(x0 + (x1 - x0) * q[0] + (rain ? 0 : Math.sin(t + i) * .03), y0 + (y1 - y0) * q[1], BZ - .12); this.o3.scale.set(rain ? .009 : .034, rain ? .13 : .034, 1); this.o3.updateMatrix(); this.drops.setMatrixAt(i, this.o3.matrix); }); this.drops.instanceMatrix.needsUpdate = true; }
     if (this.doorT && !this.trip && !(this.ai && this.ai.door) && this.actor.root.position.z > BZ + 1.5) this.doorT = 0;
     if (this.door) { this.doorA = damp(this.doorA, this.doorT, 8, dt); this.door.rotation.y = -this.doorA * 1.3; }
-    if (this.trip) return;
+    if (this.trip) { this.peek(dt, t); return; }
     /* 카메라: 동물을 가운데에 두고 따라가요. 벽 밖이 보이지 않게 옆으로는 방 안에서만 움직여요 */
     const c = this.camera, e = this.ed = damp(this.ed || 0, this.edit ? 1 : 0, 5, dt), n = this.nr = damp(this.nr || 0, this.care && !this.edit ? 1 : 0, 5, dt), pm = this.party ? 1 : 0, ar = pm ? PC : this.actor.root.position;
     this.cz = damp(this.cz, this.edit ? CAM_Z + .5 : CAM_Z + (clamp(ar.z, AREA.z0, AREA.z1 + .5) - .4) * .45 - (this.ai && this.ai.door ? 2.4 : 0), 3, dt); const cz = this.cz - e * .2 - n * 1.6;
@@ -304,5 +319,6 @@ export class RoomScene {
     if (!this.pt && (this.lookT -= dt) <= 0) this.look = damp(this.look, 0, 3.5, dt);
     const tx = this.edit ? clamp(this.panX, -this.lim, this.lim) : clamp(clamp(ar.x, -this.lim, this.lim) + this.look, -this.lim, this.lim); this.cx = damp(this.cx, tx, this.edit || this.pt ? 12 : 3.4, dt);
     c.position.set(this.cx, 3.55 + e * 2.3 + Math.sin(t * .4) * .03, cz); c.lookAt(this.cx, 1.12 - e * 1.75 - n * (1.8 + Math.max(0, ar.z) * .35) - pm * 2, cz - 10.05 + e * 1.1);   // 대기방에서는 아래 채팅 칸에 가리지 않게 조금 내려다봐요
+    this.peek(dt, t);
   }
 }

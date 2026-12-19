@@ -5,6 +5,7 @@ import { eng, initEngine } from './three/core.js';
 import { loadCat, loadToys, TOYS } from './three/actors.js';
 import { forgetThumbs } from './three/thumbs.js';
 import { scenes, isNight } from './scenes.js';
+import * as hub3 from './three/hub.js';
 import { setAmb, unlock } from './audio.js';
 import { hrInfo } from './heart.js';
 import { ON } from './features.js';
@@ -13,7 +14,7 @@ import { THEME } from './data.js';
 import './screens/start.js';
 import { inPlay, playKey, playPointer, startStage } from './screens/play.js';
 import { roomPointer } from './screens/home.js';
-import './screens/exercise.js';
+import * as exercise from './screens/exercise.js';
 import './screens/record.js';
 import './screens/friends.js';
 import { showPointer } from './screens/shop.js';
@@ -41,8 +42,8 @@ on({
 /* ---------- 3D 화면 위의 손가락 ---------- */
 function pointer() {
   const st = $('#stage'); let P = null; const xy = e => { const b = st.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * eng.w, (e.clientY - b.top) / b.height * eng.h]; };
-  const who = () => inPlay() ? playPointer : eng.cur === scenes.room ? roomPointer : eng.cur === scenes.show ? showPointer : null;
-  st.addEventListener('pointerdown', e => { P = who(); if (P) { P.down(...xy(e)); try { st.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } } }); st.addEventListener('pointermove', e => { if (P) P.move(...xy(e)); }); for (const t of ['pointerup', 'pointercancel']) st.addEventListener(t, () => { if (P) P.up(); P = null; });
+  const who = () => inPlay() ? playPointer : eng.cur === scenes.room ? roomPointer : eng.cur === scenes.hub ? exercise.hubPointer : eng.cur === scenes.show ? showPointer : null;
+  st.addEventListener('pointerdown', e => { P = who(); if (P) { P.down(...xy(e)); try { st.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } } }); st.addEventListener('pointermove', e => { if (P) P.move(...xy(e)); }); for (const t of ['pointerup', 'pointercancel']) st.addEventListener(t, () => { if (P) P.up(t === 'pointercancel'); P = null; });
 }
 /* 심박수 막대: 안내판은 화면을 옮길 때마다 다시 그려져서, 문서 한 곳에서만 받아요 */
 document.addEventListener('input', e => { const i = e.target; if (!i.matches || !i.matches('[data-hr]')) return; MOCK.hr = +i.value; i.nextElementSibling.textContent = i.value; i.previousElementSibling.textContent = hrInfo(MOCK.hr).name; });
@@ -54,6 +55,7 @@ function ambience() {
   else if (id === 'play' && c.themeId) setAmb({ out: c.themeId, weather: 'clear', night: false, lv: .7 });
   else setAmb(null);
 }
+/* 시작한 뒤에는 운동 광장 모델(hub.glb)도 뒤에서 미리 받아 둬요 */
 async function boot() {
   setInterval(ambience, 600);
   /* 앱을 쓰고 있는 시각을 남겨요 (준비 운동을 다시 할지 정할 때 써요). 앱을 끝내고 첫 화면에 있을 때는 멈춰요 */
@@ -65,7 +67,7 @@ async function boot() {
   /* 다른 동물 모델은 뒤에서 받아요. 6초 안에 오면 기다렸다 시작하고, 늦으면 먼저 시작해요(그때까지는 도형 모델) */
   b.style.width = '65%'; await Promise.race([loadToys().then(() => forgetThumbs(k => /^[ab]:/.test(k) && k.split(':')[1] !== 'cat' && !!TOYS[k.split(':')[1]])), new Promise(r => setTimeout(r, 6000))]);
   b.style.width = '85%'; if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load('20px Jua', '트윈핏'), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-  const had = load(), h = location.hash.slice(1); go(had && SC[h] && !SC[h].noHist && !['visit'].includes(h) ? h : had ? 'home' : 'title'); b.style.width = '100%'; setTimeout(() => $('#boot').classList.add('off'), 180); setTimeout(() => $('#boot').remove(), 700);
+  const had = load(), h = location.hash.slice(1); go(had && SC[h] && !SC[h].noHist && !['visit'].includes(h) ? h : had ? 'home' : 'title'); b.style.width = '100%'; setTimeout(() => $('#boot').classList.add('off'), 180); setTimeout(() => hub3.loadHub && hub3.loadHub().catch(() => {}), 1500); setTimeout(() => $('#boot').remove(), 700);
 }
 /* 원격 기능은 켜 두었을 때만 파일을 불러와요 */
 async function loadRemote() { for (const src of ['js/lib/qrcode.js', 'js/lib/jsQR.js']) await new Promise(ok => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = ok; document.head.append(s); }); await import('./remote/screens.js?v=18'); }

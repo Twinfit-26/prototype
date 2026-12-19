@@ -5,27 +5,36 @@ import { CHALLENGES, CHAPTERS, GLOBAL_RANK, MOVE, MOVES, MOVE_PRICE, STAGE, STAG
 import { T, eng, showScene } from '../three/core.js';
 import { scenes, me, isNight } from '../scenes.js';
 import { CHEST, MAP_LEN, PX, padPos } from '../three/map.js';
-import { SPOT } from '../three/hub.js';
 import { noEntry, startChallenge, startMini, startStage } from './play.js';
 import { ON } from '../features.js';
 import { setMood, sfx } from '../audio.js';
 
 export const exSeg = v => seg(v, [['story', '스토리'], ['challenge', '도전'], ['mini', '미니게임']], 'tab');
 
-/* ---------- 3D 중간 공간: 집 문을 나서면 나와요. 스토리 · 도전 · 미니게임 · 집 중에서 골라 걸어가요 ---------- */
+/* ---------- 운동 광장: 집 문을 나서면 나와요. 카메라가 동물을 따라다니고, 입구(건물 · 이름표)를 누르면 걸어가서 들어가요 ---------- */
 let goT = 0; const V3 = new T.Vector3();
 const HUBS = [['story', 'flag', '스토리', () => `${nowStage().id} 도전 중`], ['challenge', 'swords', '도전 경기장', () => `최고 ${val('race', S.challenge.race)}`], ['mini', 'dumbbell', '미니게임', () => `동작 ${S.moves.length}개`], ['home', 'home', '집으로', () => '']];
 screen('hub', {
-  code: 'S-02', title: '운동 광장 (3D 중간 공간)', over: true, tab: 'ex', cls: 'story hub',
+  code: 'S-02', title: '운동 광장', over: true, tab: 'ex', cls: 'story hub',
   html: () => `<div class="map-l" id="hubl">${HUBS.map(([id, i, n, f]) => `<button class="pad3 hub3 ${id}" data-a="hub-go" data-v="${id}" aria-label="${n}${id === 'home' ? ' 들어가기' : '로 걸어가기'}"><b>${ic(i)}${n}</b>${f() ? `<span>${f()}</span>` : ''}</button>`).join('')}</div>
-    <header class="st-top"><div class="top"><h2>운동 광장</h2>${wallet()}</div></header>`,
-  enter() { setMood('home'); showScene(scenes.hub, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight() }); eng.after = hubPlace; hubPlace(); },
+    <header class="st-top"><div class="top"><h2>운동 광장</h2>${wallet()}</div></header><p class="hub-wait" id="hubw" hidden>광장을 불러오는 중…</p>`,
+  enter() { setMood('home'); const H = scenes.hub; H.onPlace = hubGo; H.onFloor = () => sfx('tap'); showScene(H, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight(), from: cur_.from }); eng.after = hubPlace; hubPlace(); },
   mount() { hubPlace(); }, leave() { eng.after = null; clearTimeout(goT); goT = 0; walkFade(false); },
 });
-function hubPlace() { const H = scenes.hub; if (eng.cur !== H) return; $$('#hubl [data-v]').forEach(e => { const q = SPOT[e.dataset.v], p = H.screen(V3.copy(q).setZ(q.z + .5)); e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, 0)`; }); }
+/* 이름표: 건물이 보이면 그 위에, 화면 밖이면 그쪽 가장자리에 붙어서 방향을 알려 줘요 */
+function hubPlace() {
+  const H = scenes.hub; if (eng.cur !== H) return; const L = $$('#hubl [data-v]').map(e => ({ e, ...H.mark(e.dataset.v, eng.w, eng.h) })), w = $('#hubw');
+  for (const s of ['l', 'r']) { let y = 0; for (const q of L.filter(q => q.side === s).sort((a, b) => a.y - b.y)) { if (y && q.y < y + 58) q.y = y + 58; y = q.y; } }
+  for (const { e, x, y, side } of L) { const c = `pad3 hub3 ${e.dataset.v}${side ? ' off ' + side : ''}`; if (e.className !== c) e.className = c; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${side === 'l' ? 0 : side === 'r' ? -100 : -50}%, -50%)`; }
+  if (w) { w.hidden = H.state === 'ok'; if (H.state === 'fail') w.textContent = '광장 모습을 불러오지 못했어요. 이름표를 누르면 그대로 들어갈 수 있어요.'; }
+}
 /* 입구에 닿으면 화면이 밝아지며 넘어가요. 집이면 홈에서 들어오는 장면이 이어져요 */
 function hubEnter(id) { walkFade(true); goT = setTimeout(() => { goT = 0; if (cur_.id !== 'hub') return; if (id === 'home') { clearHist(); go('home', { arrive: 1 }); } else go(id); }, 380); }
-on({ 'hub-go': v => { const H = scenes.hub; if (goT) return; if (H.place === v && H.then) { H.then = null; hubEnter(v); return; } sfx('jump'); H.walkPlace(v, () => hubEnter(v)); } });   // 걷는 중에 한 번 더 누르면 바로 들어가요
+/* 걷는 중에 한 번 더 누르면 바로 들어가요 */
+function hubGo(v) { const H = scenes.hub; if (goT) return; if (H.place === v && H.then) { H.then = null; hubEnter(v); return; } sfx('jump'); H.walkPlace(v, () => hubEnter(v)); }
+on({ 'hub-go': hubGo });
+/* 광장 화면 위의 손가락: 누르면 걷기 · 끌면 둘러보기 */
+export const hubPointer = { down: (x, y) => { if (!goT) scenes.hub.down(x, y, eng.w, eng.h); }, move: (x, y) => scenes.hub.move(x, y), up: c => scenes.hub.up(c) };
 
 /* ---------- S-02 스토리: 발판이 한 줄로 이어진 길 ---------- */
 let pick = null, ch = 0;

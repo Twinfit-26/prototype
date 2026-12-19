@@ -188,7 +188,10 @@ export function initEngine(canvas) {
     const dt = Math.min(.05, raw), sd = eng.hold > 0 ? dt * .06 : dt; eng.hold = Math.max(0, eng.hold - dt); eng.t += sd;
     slow = raw > .034 && raw < .3 ? slow + 1 : Math.max(0, slow - .5);
     if (slow > 90 && r.getPixelRatio() > 1) { r.setPixelRatio(Math.max(1, r.getPixelRatio() - .5)); slow = 0; fit(); }   // 느린 기기에서는 해상도를 낮춰요
-    eng.cur.update(sd, eng.t); r.render(eng.cur.scene, eng.cur.camera); if (eng.after) eng.after(dt);
+    eng.cur.update(sd, eng.t); const s = eng.cur, b = s.under;
+    if (b) r.render(b.scene, b.camera);                                                                         // under = 뒤에 깔 장면(열린 문 너머의 광장). cover면 그 장면만 보여요
+    if (!b) r.render(s.scene, s.camera); else if (!s.cover) { r.autoClear = false; r.clearDepth(); r.render(s.scene, s.camera); r.autoClear = true; }
+    if (eng.after) eng.after(dt);
   };
   requestAnimationFrame(tick);
   return true;
