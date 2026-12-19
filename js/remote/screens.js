@@ -2,14 +2,16 @@
    · PC: 지금 화면(#view·#sheet·#modal·#tabbar)과 3D 장면 그림을 휴대폰에 보내고, 휴대폰의 손가락 조작을 같은 자리에 전달해요.
    · 휴대폰: 받은 화면을 그대로 보여 주고, 누르기·끌기·스크롤·글자 입력을 PC로 보내요.
    · 연결된 동안 PC의 휴대폰 틀을 실제 휴대폰 크기로 맞춰서 3D 위의 이름표·버튼 자리가 양쪽에서 같아요.
-   연결은 linktest의 link.js(WebRTC 데이터 통로, js/remote/link.js 복사본), 신호 중계는 serve.py의 /signal 이에요.
+   연결은 linktest의 link.js(WebRTC 데이터 통로, js/remote/link.js 복사본), 처음 인사는 serve.py의 /signal 이나 Supabase Realtime(signal.js)으로 해요. 같은 와이파이끼리만 이어져요.
    3D는 PC에서만 계산하고, 휴대폰에는 작은 그림을 이어서 보여 줘요. */
 import { $, cur_, draw, esc, go, ic, on, onGo, screen, SC, toast, clearHist } from '../ui.js';
 import { S, save, startDemo } from '../state.js';
 import { eng, hideScene } from '../three/core.js';
 import { fillThumbs } from '../three/thumbs.js';
 import { LOBBY, RS, isCode, makeCode, openPipe, padUrlNow, qrSvg, resolveQrBase } from './core.js?v=17';
-import { createLink, httpSignal } from './link.js?v=14';
+import { createLink, httpSignal } from './link.js?v=18';
+import { RT } from './config.js?v=18';
+import { realtimeSignal } from './signal.js?v=18';
 
 const NOTE = '임시 흐름이에요 · 카메라 QR은 https 주소에서 켜져요';
 const q = new URLSearchParams(location.search);
@@ -34,6 +36,10 @@ function elOf(r) {
   const all = [...root.querySelectorAll('*')], e = all[r.i];
   return e && sigOf(e) === r.g ? e : all.filter(x => sigOf(x) === r.g)[r.n] || null;
 }
+
+/* 처음 인사를 주고받는 길: 연결 서버(serve.py)가 있으면 그것, 없으면(배포 주소) Supabase */
+const canLink = () => RS.server || !!(RT.url && RT.key);
+const pickSignal = code => (RS.server ? httpSignal(code) : realtimeSignal(RT, code));
 
 /* ================= 큰 화면(PC) ================= */
 let link = null, linked = false, lobby = null, lobbyTimer = 0, snapTimer = 0, lastSnap = '', netState = '';
@@ -154,22 +160,26 @@ function onPcMsg(kind, p) {
   pushSnap();
 }
 
-function openPc() {
-  if (link) return; /* 이미 열려 있으면 그대로 둬요 (다른 화면을 봐도 연결은 유지) */
-  netState = '휴대폰을 기다리는 중';
-  resolveQrBase().then(() => { if (!RS.server) closePc(); if (cur_.id === 'remote') draw(); });
-  link = createLink({
-    role: 'pc', signal: httpSignal(RS.code), getStream,
-    cb: {
-      onState: s => {
-        netState = { connecting: '연결하는 중', ok: '휴대폰과 연결됨', lost: '연결이 끊겼어요. 다시 잇는 중', closed: '닫힘' }[s] || s;
-        setLinked(s === 'ok');
-        if (cur_.id === 'remote') draw();
+let opening = false;
+async function openPc() {
+  if (link || opening) return; /* 이미 열려 있으면 그대로 둬요 (다른 화면을 봐도 연결은 유지) */
+  netState = '휴대폰을 기다리는 중'; opening = true;
+  await resolveQrBase(); opening = false;
+  if (canLink()) {
+    link = createLink({
+      role: 'pc', signal: pickSignal(RS.code), getStream,
+      cb: {
+        onState: s => {
+          netState = { connecting: '연결하는 중', ok: '휴대폰과 연결됨', lost: '연결이 끊겼어요. 다시 잇는 중', closed: '닫힘' }[s] || s;
+          setLinked(s === 'ok');
+          if (cur_.id === 'remote') draw();
+        },
+        onMsg: onPcMsg,
       },
-      onMsg: onPcMsg,
-    },
-  });
-  announce();
+    });
+    announce();
+  }
+  if (cur_.id === 'remote') draw();
 }
 function closePc() {
   if (link && linked) { try { link.send('bye', {}); } catch (e) { /* 무시 */ } }
@@ -201,7 +211,7 @@ screen('remote', {
     ? `<header class="top"><div class="row"><button class="back" data-a="back" aria-label="뒤로">${ic('back')}</button><h2>원격 기능</h2></div><p class="tiny" style="color:#A8420F">휴대폰이 이 화면을 리모컨으로 쓰고 있어요</p></header>
       <section class="card"><h3>휴대폰과 연결됨</h3><p class="sub">지금 여는 화면이 휴대폰에 그대로 보여요. 휴대폰에서 누른 버튼이 여기서 눌린 것처럼 동작해요.</p>
       <button class="btn wide white" data-a="remote-off">연결 끊기</button></section>`
-    : !RS.server ? `<header class="top"><div class="row"><button class="back" data-a="back" aria-label="뒤로">${ic('back')}</button><h2>원격 기능</h2></div></header>
+    : !canLink() ? `<header class="top"><div class="row"><button class="back" data-a="back" aria-label="뒤로">${ic('back')}</button><h2>원격 기능</h2></div></header>
       <section class="card"><h3>이 주소에서는 연결할 수 없어요</h3><p class="sub">휴대폰과 이어 주는 연결 서버가 이 주소에는 없어요. 지금은 PC에서 연결 서버를 켜고 그 주소로 열었을 때만 쓸 수 있어요.</p></section>`
     : `<header class="top"><div class="row"><button class="back" data-a="back" aria-label="뒤로">${ic('back')}</button><h2>원격 기능</h2></div></header>
       <section class="card"><p class="tiny" style="color:#A8420F"><b>임시 QR</b> · ${NOTE}</p>
@@ -344,10 +354,13 @@ function closePad(say = false) {
   if (padLink) { if (say) { try { padLink.send('bye', {}); } catch (e) { /* 무시 */ } } const l = padLink; padLink = null; try { l.close(); } catch (e) { /* 무시 */ } }
   padState = 'join'; padMode(false); padStream = null;
 }
-function joinWith(c) {
-  closePad(); padCode = c; padNote = '큰 화면을 찾는 중…';
+let joinN = 0;
+async function joinWith(c) {
+  closePad(); padCode = c; padNote = '큰 화면을 찾는 중…'; draw();
+  const n = ++joinN; await resolveQrBase(); if (n !== joinN) return; /* 그 사이 다시 눌렀으면 나중 것만 */
+  if (!canLink()) { padNote = '이 주소에서는 연결할 수 없어요'; draw(); return; }
   padLink = createLink({
-    role: 'phone', signal: httpSignal(c),
+    role: 'phone', signal: pickSignal(c),
     cb: {
       onState: s => {
         if (s === 'ok') { clearTimeout(padTimer); padTimer = 0; padState = 'pad'; padNote = ''; if (cur_.id === 'remote-pad') draw(); padMode(true); toast('큰 화면과 연결됐어요'); return; }
@@ -363,7 +376,7 @@ function joinWith(c) {
       onStream: st => { padStream = st; if (padState === 'pad') setVideo(st); },
     },
   });
-  padTimer = setTimeout(() => { if (padState !== 'pad' && padLink) { closePad(); padNote = '큰 화면을 찾지 못했어요. 코드와 주소를 확인하세요'; if (cur_.id === 'remote-pad') draw(); toast('큰 화면을 찾지 못했어요'); } }, 20000);
+  padTimer = setTimeout(() => { if (padState !== 'pad' && padLink) { closePad(); padNote = '큰 화면을 찾지 못했어요. 휴대폰과 PC가 같은 와이파이인지, 코드가 맞는지 확인하세요'; if (cur_.id === 'remote-pad') draw(); toast('큰 화면을 찾지 못했어요'); } }, 20000);
   draw();
 }
 

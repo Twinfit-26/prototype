@@ -45,6 +45,14 @@ export function broadcastSignal(code) {
   };
 }
 
+// 같은 와이파이끼리만 이어요: 상대가 알려 준 주소 중 집 안 주소(.local 이름, 사설 IP)만 남겨요.
+// 다른 네트워크 연결(STUN·TURN)은 나중에 만들 거예요.
+export function isLan(a) {
+  a = String(a).toLowerCase();
+  return a.endsWith('.local') || /^(10\.|192\.168\.|169\.254\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) || a === '::1' || /^(fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:)/.test(a);
+}
+export const lanOnly = (sdp) => sdp.split('\r\n').filter((l) => !l.startsWith('a=candidate:') || isLan(l.split(' ')[4])).join('\r\n');
+
 function waitGathered(pc) {
   return new Promise((res) => {
     if (pc.iceGatheringState === 'complete') return res();
@@ -227,23 +235,28 @@ export function createLink({ role, signal, getStream = null, cb = {} }) {
     } catch (e) { onLog('video', { error: String(e) }); }
   }
 
+  let lastAnswer = null;
   async function onSignal(m) {
     if (closed || !m || m.from === role) return;
+    if (role === 'pc' && m.t === 'offer' && m.id === offerId) { if (lastAnswer && state !== 'ok') signal.send(lastAnswer); return; } // 답이 도중에 사라졌으면 다시 보내요
+    if (role === 'pc' && m.t === 'offer' && state === 'ok' && now() - lastSeen < 1500) return; // 잘 이어져 있을 때 다른 기기가 끼어들지 못하게 해요
     if (role === 'pc' && m.t === 'offer' && m.id !== offerId) {
-      offerId = m.id;
+      offerId = m.id; lastAnswer = null;
       makePC();
       pc.ondatachannel = (e) => {
         if (e.channel.label === 'ctl') bindCtl(e.channel);
         else if (e.channel.label === 'pose') bindPose(e.channel);
       };
-      await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+      await pc.setRemoteDescription({ type: 'offer', sdp: lanOnly(m.sdp) });
       const sender = addVideo();
       await pc.setLocalDescription(await pc.createAnswer());
       if (sender) tuneVideo(sender);
       await waitGathered(pc);
-      signal.send({ from: 'pc', t: 'answer', id: m.id, sdp: pc.localDescription.sdp });
+      if (offerId !== m.id || closed) return;
+      lastAnswer = { from: 'pc', t: 'answer', id: m.id, sdp: pc.localDescription.sdp };
+      signal.send(lastAnswer);
     } else if (role === 'phone' && m.t === 'answer' && m.id === offerId && pc.signalingState === 'have-local-offer') {
-      await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
+      await pc.setRemoteDescription({ type: 'answer', sdp: lanOnly(m.sdp) });
     }
   }
   signal.onMessage(onSignal);
