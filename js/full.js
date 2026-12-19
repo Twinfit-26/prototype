@@ -5,7 +5,7 @@ const d = document, el = d.documentElement, isFull = () => !!(d.fullscreenElemen
 const app = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const name = () => isFull() ? '전체 화면 끝내기' : '전체 화면으로 보기';
 export const fullBtn = () => app ? '' : `<button class="btn sm white fs-item" data-a="full">${ic('full')}<span>${name()}</span></button>`;
-export const fullCard = () => app ? '' : `<section class="card fs-item"><h3>화면</h3><div class="list"><div class="li"><span class="q-i">${ic('full')}</span><div class="grow"><b>전체 화면</b><span class="tiny">주소창을 숨기고 크게 봐요</span></div>${sw(isFull(), 'full', '전체 화면')}</div></div></section>`;
+export const fullCard = () => app ? '' : `<section class="card fs-item"><h3>화면</h3><div class="list"><div class="li"><span class="q-i">${ic('full')}</span><div class="grow"><b>전체 화면</b></div>${sw(isFull(), 'full', '전체 화면')}</div></div></section>`;
 const guide = () => modal({ title: '홈 화면에 추가해 주세요', body: '<p>이 브라우저는 전체 화면 버튼을 막아 두었어요. 대신 이렇게 하면 주소창 없이 열려요.</p><p><b>1.</b> 브라우저의 공유 버튼이나 메뉴를 눌러요<br><b>2.</b> "홈 화면에 추가"를 골라요<br><b>3.</b> 홈 화면에 생긴 트윈핏 아이콘으로 열어요</p>' });
 on({ full: () => {
   const open = el.requestFullscreen || el.webkitRequestFullscreen, close = d.exitFullscreen || d.webkitExitFullscreen;

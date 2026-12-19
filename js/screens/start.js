@@ -12,11 +12,11 @@ screen('title', {
   code: '—', title: '첫 화면', over: true, noHist: true,
   html: () => `<div class="title-top"><p class="title-kick">나를 닮아 가는 운동 친구</p><h1 class="logo">트윈핏</h1></div>
     <div class="title-bot"><button class="btn big wide" data-a="login">구글 계정으로 시작하기</button>
-    <button class="btn white wide" data-a="demo">체험 데이터로 둘러보기</button>${fullBtn()}<p class="title-note">목업이라 실제 로그인은 하지 않아요. 체험 데이터는 레벨 7 계정으로 모든 화면을 볼 수 있어요.</p></div>`,
+    <button class="btn white wide" data-a="demo">체험 데이터로 둘러보기</button>${fullBtn()}</div>`,
   enter() { setMood('home'); showScene(scenes.run, { mode: 'demo', cam: 'title', theme: 'forest', animal: 'cat', skin: 'basic', speed: 6.4, kinds: ['jump', 'side', 'squat', 'punch'], seed: 5 }); },
 });
 on({
-  login: () => modal({ title: '계정 고르기', body: '<p>실제 구글 로그인 창이 뜨는 자리예요. 목업에서는 아래 예시 계정으로 넘어가요.</p>', col: true, btns: [{ t: 'twinfit.demo (예시 계정)', c: 'white', f: () => { if (load() && S) { go('home'); } else { J = fresh(); go('signup'); } } }, { t: '취소', c: 'link' }] }),
+  login: () => modal({ title: '계정 고르기', col: true, btns: [{ t: 'twinfit.demo (예시 계정)', c: 'white', f: () => { if (load() && S) { go('home'); } else { J = fresh(); go('signup'); } } }, { t: '취소', c: 'link' }] }),
   demo: () => { startDemo(); clearHist(); go('home'); toast('체험 데이터로 시작했어요. 마음껏 눌러 보세요!'); },
 });
 
@@ -31,7 +31,7 @@ const body = () => [
   () => `<input class="inp big" id="j-name" maxlength="10" placeholder="냥냥러너" value="${esc(J.name)}" aria-label="이름" autocomplete="off">`,
   () => `<input class="inp big" id="j-age" type="number" inputmode="numeric" placeholder="27" value="${esc(J.age)}" aria-label="나이"><p class="tiny center">14세 미만은 가입할 수 없어요</p>`,
   () => `<div class="two"><label class="field"><span>키 (cm)</span><input class="inp big" id="j-h" type="number" inputmode="decimal" placeholder="170" value="${esc(J.height)}"></label><label class="field"><span>체중 (kg)</span><input class="inp big" id="j-w" type="number" inputmode="decimal" placeholder="68.4" value="${esc(J.kg)}"></label></div>`,
-  () => `<div class="stack">${LEVELS.map(l => `<button class="pick ${J.level === l.id ? 'on' : ''}" data-a="j-level" data-v="${l.id}" aria-pressed="${J.level === l.id}"><b>${l.name}</b><span class="tiny">${l.sub}</span></button>`).join('')}<div class="row sb pick-row"><div><b>무릎·허리 보호</b><span class="tiny">점프를 무릎 들기로 바꿔요</span></div><button class="sw" role="switch" aria-checked="${J.protect}" aria-label="무릎·허리 보호" data-a="j-protect"></button></div></div>`,
+  () => `<div class="stack">${LEVELS.map(l => `<button class="pick ${J.level === l.id ? 'on' : ''}" data-a="j-level" data-v="${l.id}" aria-pressed="${J.level === l.id}"><b>${l.name}</b><span class="tiny">${l.sub}</span></button>`).join('')}<div class="row sb pick-row"><div><b>무릎·허리 보호</b><span class="tiny">점프를 무릎 들기로 변경</span></div><button class="sw" role="switch" aria-checked="${J.protect}" aria-label="무릎·허리 보호" data-a="j-protect"></button></div></div>`,
   () => `<div class="stack">${PLANS.map(p => `<button class="pick ${J.plan === p.n ? 'on' : ''}" data-a="j-plan" data-v="${p.n}" aria-pressed="${J.plan === p.n}"><b>${p.name}</b><span class="days">${['일', '월', '화', '수', '목', '금', '토'].map((d, i) => `<i class="${p.days.includes(i) ? 'on' : ''}">${d}</i>`).join('')}</span></button>`).join('')}</div>`,
 ][J.step]();
 screen('signup', {

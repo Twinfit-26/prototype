@@ -1,6 +1,6 @@
 /* S-18 운동 중 (스토리 · 도전 · 미니게임 · 보스 · 대결 · 협동) 과 S-16 결과 */
 import { $, $$, bar, clearHist, closeModal, cur, draw, esc, fmt, go, ic, modal, on, price, screen, stars, th, toast, needMoney, back } from '../ui.js';
-import { S, MOCK, adTicket, buyTicket, diffK, dkey, entriesLeft, finish, friendOf, nowStage, save, stageOpen, useEntry, markGuide, rewardText, sayAs } from '../state.js';
+import { S, MOCK, adTicket, buyTicket, diffK, dkey, entriesLeft, finish, friendOf, nowStage, save, stageOpen, useEntry, markGuide, rewardText, sayAs, ghostOn, touch } from '../state.js';
 import { STAGE, STAGES, CHAPTERS, CHALLENGES, MOVE, MOVES, ANIMAL, AD_STORY_MAX, TICKET_PRICE, RARITY } from '../data.js';
 import { eng, hideScene, hitStop, showScene, clamp } from '../three/core.js';
 import { COMBO_HEX, comboStep } from '../three/run.js';
@@ -23,11 +23,11 @@ export function startStage(id, o = {}) {
 }
 export function noEntry(id) {
   const left = AD_STORY_MAX - S.daily.adStory;
-  modal({ title: '오늘 입장 횟수를 다 썼어요', body: `스토리는 하루 3번 할 수 있어요. 입장권을 사거나 광고를 보면 1번 더 할 수 있어요.`, col: true, btns: [
+  modal({ title: '오늘 입장 횟수를 다 썼어요', body: `하루 3번 제한<br>광고 및 입장권으로 재입장 가능`, col: true, btns: [
     { t: `입장권 사기 ${price('coin', TICKET_PRICE)}`, f: () => { if (!buyTicket()) { needMoney('coin'); return false; } sfx('coin'); toast('입장권을 샀어요'); if (id) startStage(id); else draw(); } },
     { t: left > 0 ? `광고 보고 1번 더 (${left}번 남음)` : '오늘 광고는 다 봤어요', c: 'green', off: left <= 0, f: () => { watchAd(() => { adTicket(); if (id) startStage(id); else draw(); }); return false; } }, { t: '다음에 할게요', c: 'link' }] });
 }
-export function watchAd(done) { let n = 3; modal({ title: '광고 자리', lock: true, body: '<p>보상형 광고가 나오는 자리예요.</p><p class="num adn" id="adn">3</p>', btns: [{ t: '끝날 때까지 기다려요', c: 'white', off: true }] }); const t = setInterval(() => { n--; const e = $('#adn'); if (!e) { clearInterval(t); return; } e.textContent = n; if (n <= 0) { clearInterval(t); closeModal(); sfx('coin'); done(); } }, 700); }
+export function watchAd(done) { let n = 3; modal({ title: '광고 자리', lock: true, body: '<p class="num adn" id="adn">3</p>', btns: [{ t: '끝날 때까지 기다려요', c: 'white', off: true }] }); const t = setInterval(() => { n--; const e = $('#adn'); if (!e) { clearInterval(t); return; } e.textContent = n; if (n <= 0) { clearInterval(t); closeModal(); sfx('coin'); done(); } }, 700); }
 export const startChallenge = k => begin({ mode: k, title: CHALLENGES[k].name, kind: k === 'race' ? 'run' : 'limit', move: CHALLENGES[k].move });
 export const startMini = id => begin({ mode: 'mini', title: `미니게임 ${MOVE[id].name}`, kind: 'mini', move: id });
 export const startDuel = fid => { const f = friendOf(fid); const pool = S.moves.length > 2 ? S.moves : ['squat', 'punch', 'jump'], a = pool[Math.floor(Math.random() * pool.length)], rest = pool.filter(m => m !== a); begin({ mode: 'duel', title: '대결', kind: 'duel', foe: f, moves: [a, rest[Math.floor(Math.random() * rest.length)]], round: 0, my: [0, 0, 0], op: [0, 0, 0], fromLobby: true }); };
@@ -38,18 +38,18 @@ function begin(g) { G = { phase: 'ready', reps: 0, sec: 0, score: 0, combo: 0, .
 /* ---------- 화면 ---------- */
 const padBtn = (k, label, icon, c = '') => `<button class="pb ${c}" data-k="${k}" aria-label="${label}">${ic(icon)}<span>${label}</span></button>`;
 const runPad = race => `<div class="pad">${padBtn('left', '왼쪽', 'left', 'arrow')}${padBtn('squat', '스쿼트', 'down', 'c-squat')}${race ? padBtn('run', '달리기', 'run', 'c-run') : padBtn('punch', '펀치', 'fist', 'c-punch')}${padBtn('jump', kName('jump'), kIcon('jump'), 'c-jump')}${padBtn('right', '오른쪽', 'right', 'arrow')}</div>`;
-const repPad = (name, hint = '동작에 맞춰 눌러요') => `<div class="pad one"><button class="rep" data-k="rep"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle id="rr" cx="50" cy="50" r="46"/></svg><b>${name}</b></button><p class="pad-h">${hint}</p></div>`;
+const repPad = (name, hint = '') => `<div class="pad one"><button class="rep" data-k="rep"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle id="rr" cx="50" cy="50" r="46"/></svg><b>${name}</b></button>${hint ? `<p class="pad-h">${hint}</p>` : ''}</div>`;
 const camBox = () => `<button id="cam" data-a="cam-away" aria-label="카메라 칸. 누르면 화면 밖으로 나간 상황을 볼 수 있어요"><canvas width="132" height="170"></canvas><span>${ic('cam')}기기 안</span></button>`;
 const topBar = mid => `<div class="h-top"><div class="h-name"><b>${G.title}</b><div id="h-sub"></div></div><div class="h-mid">${mid}</div><button class="h-quit" data-a="quit">그만하기</button></div>`;
 screen('play', {
   code: 'S-18', title: '운동 중', over: true, noHist: true, cls: 'play',
   html: () => {
     const k = G.kind === 'duel' ? (G.round === 2 ? 'run' : 'duel') : G.kind; let top = '', pad = '', info = '';
-    if (k === 'run') { const race = G.mode !== 'story'; top = topBar(G.mode === 'duel' ? duelScore() : `<b class="h-big" id="h-score">${race ? '0.0' : '0'}</b>${race ? '<small>초</small>' : '<div class="sline"><i id="h-sl"></i><em style="left:50%"></em><em style="left:78%"></em></div>'}`); pad = runPad(race); info = `<div class="h-info">동작 <b id="h-reps">0</b>회<i></i>남은 거리 <b id="h-left">-</b>m</div>${race ? '<div class="power"><span>속도</span><div><i id="h-pw"></i></div></div>' : ''}${G.mode === 'race' && S.set.ghost && S.challenge.race != null ? '<div class="gap" id="h-gap">지난 내 기록과 함께 달려요</div>' : ''}`; }
+    if (k === 'run') { const race = G.mode !== 'story'; top = topBar(G.mode === 'duel' ? duelScore() : `<b class="h-big" id="h-score">${race ? '0.0' : '0'}</b>${race ? '<small>초</small>' : '<div class="sline"><i id="h-sl"></i><em style="left:50%"></em><em style="left:78%"></em></div>'}`); pad = runPad(race); info = `<div class="h-info">동작 <b id="h-reps">0</b>회<i></i>남은 거리 <b id="h-left">-</b>m</div>${race ? '<div class="power"><span>속도</span><div><i id="h-pw"></i></div></div>' : ''}${G.mode === 'race' && ghostOn() && S.challenge.race != null ? '<div class="gap" id="h-gap">지난 내 기록과 함께 달려요</div>' : ''}`; }
     else if (k === 'mini') { top = topBar('<b class="h-big" id="h-time">30</b><small>초</small>'); pad = repPad(MOVE[G.move].name); info = '<div class="h-count"><b id="h-reps">0</b><span>회</span></div>'; }
-    else if (k === 'limit') { top = topBar('<div class="gauge"><i id="h-ga"></i></div>'); pad = repPad(MOVE[G.move].name, '게이지가 비기 전에 계속 눌러요'); info = `<div class="h-count"><b id="h-reps">0</b><span>회</span></div><div class="steps" id="h-steps">${CHALLENGES.limit.steps.map(s => `<i data-s="${s}">${s}</i>`).join('')}</div>`; }
+    else if (k === 'limit') { top = topBar('<div class="gauge"><i id="h-ga"></i></div>'); pad = repPad(MOVE[G.move].name); info = `<div class="h-count"><b id="h-reps">0</b><span>회</span></div><div class="steps" id="h-steps">${CHALLENGES.limit.steps.map(s => `<i data-s="${s}">${s}</i>`).join('')}</div>`; }
     else if (k === 'duel') { top = topBar(duelScore()); pad = repPad(MOVE[G.moves[G.round]].name, `${G.round + 1}판 · 동작 한계 돌파`); info = '<div class="h-count small"><b id="h-time">15</b><span>초</span></div>'; }
-    else if (k === 'coop') { top = topBar(`<div class="bosshp"><span>악몽 고래</span><div><i id="h-hp" style="width:100%"></i></div></div>`); pad = repPad('스쿼트', '모두 같은 동작을 반복해요'); info = `<div class="h-count small"><b id="h-time">45</b><span>초</span></div><div class="mates">${[{ name: '나', animal: S.animal, skin: me().skin }, ...G.mates].map((m, i) => `<div><span class="av xs">${th('a', m.animal + ':' + m.skin)}</span><b data-m="${i}">0</b></div>`).join('')}</div>`; }
+    else if (k === 'coop') { top = topBar(`<div class="bosshp"><span>악몽 고래</span><div><i id="h-hp" style="width:100%"></i></div></div>`); pad = repPad('스쿼트'); info = `<div class="h-count small"><b id="h-time">45</b><span>초</span></div><div class="mates">${[{ name: '나', animal: S.animal, skin: me().skin }, ...G.mates].map((m, i) => `<div><span class="av xs">${th('a', m.animal + ':' + m.skin)}</span><b data-m="${i}">0</b></div>`).join('')}</div>`; }
     else if (k === 'boss') { const c = CHAPTERS[STAGE[G.stage].ch - 1]; top = topBar(`<div class="bosshp"><span>${c.bossName}</span><div><i id="h-hp" style="width:100%"></i></div></div>`); pad = '<div id="bpad"></div>'; info = ''; }
     return `${top}${camBox()}<div id="h-hr" class="hr" hidden></div><div id="next" hidden></div><div id="grade" aria-live="polite"></div>${info}${pad}<div id="ov"></div>`;
   },
@@ -62,14 +62,14 @@ function hearts() { const e = $('#h-sub'); if (!e) return; const n = G.kind === 
 
 /* ---------- 장면 준비 ---------- */
 /* 지난 내 최고 기록 (레이싱). 자세한 달리기 기록이 없으면 고른 빠르기로 달려요. 설정과 도전 화면에서 끌 수 있어요 */
-const myGhost = () => G.mode === 'race' && S.set.ghost && S.challenge.race != null ? { best: S.challenge.race, tr: S.ghost && S.ghost.v === S.challenge.race ? S.ghost.tr : [0] } : null;
+const myGhost = () => G.mode === 'race' && ghostOn() && S.challenge.race != null ? { best: S.challenge.race, tr: S.ghost && S.ghost.v === S.challenge.race ? S.ghost.tr : [0] } : null;
 function setScene() {
   const k = G.kind === 'duel' ? (G.round === 2 ? 'run' : 'duel') : G.kind, A = scenes.arena, R = scenes.run;
   if (k === 'run') {
     const st = STAGE[G.stage], ch = st && CHAPTERS[st.ch - 1], o = { ...me(), protect: S.protect };
     if (G.mode === 'story') Object.assign(o, { mode: G.tutorial ? 'tutorial' : 'story', theme: st.theme, len: G.tutorial ? 128 : st.len, speed: (G.tutorial ? 6.4 : st.speed) * (.94 + diffK() * .06), seed: st.k * 7 + 3, monsters: ch.monster, teach: G.tutorial, kinds: G.tutorial ? ['side', 'jump', 'squat', 'punch'] : st.n < 2 ? ['jump', 'squat', 'punch'] : ['jump', 'squat', 'punch', 'side', 'punch'] });
     else Object.assign(o, { mode: G.mode === 'duel' ? 'duel' : 'race', theme: G.mode === 'duel' ? 'beach' : 'dusk', len: G.mode === 'duel' ? 180 : 400, speed: 7.2, seed: 31, kinds: ['jump', 'side', 'squat', 'side'], rival: G.mode === 'duel' ? G.foe : null });
-    G.pb = G.mode === 'race' ? S.challenge.race : null; o.ghost = myGhost(); showScene(R, o); R.ev = runEvent; setMood('run'); return;
+    G.pb = ghostOn() && G.mode === 'race' ? S.challenge.race : null; o.ghost = myGhost(); showScene(R, o); R.ev = runEvent; setMood('run'); return;
   }
   const m = me(), foe = G.foe, P = k === 'duel' ? [m, { animal: foe.animal, skin: foe.skin }] : k === 'coop' ? [m, ...G.mates.map(f => ({ animal: f.animal, skin: f.skin }))] : [m];
   showScene(A, { layout: { mini: 'solo', limit: 'solo', boss: 'boss', duel: 'duel', coop: 'coop' }[k], theme: k === 'boss' ? STAGE[G.stage].theme : k === 'coop' ? 'beach' : k === 'limit' ? 'dusk' : 'forest', players: P, boss: k === 'boss' ? CHAPTERS[STAGE[G.stage].ch - 1].boss : k === 'coop' ? 'whale' : null });
@@ -89,17 +89,17 @@ function safe() {
 /* 카메라 인식 확인 (EX-01): 전신이 보여야 시작해요 */
 function check() {
   seenSafe = true; const L = ['온몸이 보여요', '밝기가 좋아요', '공간이 넉넉해요'];
-  $('#ov').innerHTML = `<div class="ovc"><h2>온몸이 보이게 서요</h2><div class="look" id="look"><canvas width="220" height="250"></canvas><i></i></div><ul class="chk">${L.map(t => `<li>${ic('check')}${t}</li>`).join('')}</ul><p class="tiny">영상은 휴대폰 안에서만 쓰고 저장하지 않아요</p></div>`;
+  $('#ov').innerHTML = `<div class="ovc"><h2>온몸이 보이게 서요</h2><div class="look" id="look"><canvas width="220" height="250"></canvas><i></i></div><ul class="chk">${L.map(t => `<li>${ic('check')}${t}</li>`).join('')}</ul></div>`;
   let n = 0; const c = $('#look canvas').getContext('2d'), t0 = performance.now(), me_ = G;
   const anim = () => { if (G !== me_ || !$('#look')) return; const p = Math.min(1, (performance.now() - t0) / 1500), fail = MOCK.camFail; c.clearRect(0, 0, 220, 250); man(c, 110, fail ? 210 : 150 + (1 - p) * 70, fail ? 1.9 : 1.02 + (1 - p) * .85, 'idle', performance.now() / 1000, fail ? '#FF8A7A' : p >= 1 ? '#8CFFC9' : '#FFE08A'); requestAnimationFrame(anim); }; anim();
   const step = () => { if (G !== me_ || !$('#look')) return; if (MOCK.camFail) { camFail(); return; } const l = $$('.chk li'); if (n < 3) { l[n].classList.add('ok'); sfx('step'); n++; G.tm = setTimeout(step, n === 3 ? 450 : 420); if (n === 3) $('#look').classList.add('ok'); } else warm(); }; G.tm = setTimeout(step, 1100);
 }
-/* 준비 운동 (20초): 앱을 켜고 처음 하는 운동 앞에 한 번만. 튜토리얼 · 친구와 하는 운동에서는 빼요. 설정에서 끌 수 있어요 */
+/* 준비 운동 (20초): 앱을 끈 뒤 4시간이 지나고 처음 하는 운동 앞에만. 끝내거나 건너뛰면 자정이 지나도 이어서 할 때는 안 나와요.
+   튜토리얼 · 친구와 하는 운동에서는 빼요. 설정에서 끌 수 있어요 */
 const WARM = [['stretch', '기지개 켜기', '두 팔을 위로 쭉 뻗어요', .7], ['circle', '팔 돌리기', '어깨를 크게 천천히 돌려요', .6], ['twist', '몸통 비틀기', '허리를 좌우로 부드럽게 돌려요', .55], ['walk', '제자리 걷기', '무릎을 가볍게 들어요', .7]], WARM_SEC = 5;
-let seenWarm = false;
 function warm() {
-  if (!S.set.warm || seenWarm || G.tutorial || G.fromLobby || G.mode === 'duel' || G.mode === 'coop') { count(); return; }
-  seenWarm = true; const me_ = G, A = G.warmA = G.k === 'run' ? scenes.run.actor : scenes.arena.actors[0]; if (G.k === 'run') scenes.run.st.warm = 1; let i = -1, left = 0;
+  touch(); if (!S.set.warm || S.warmed || G.tutorial || G.fromLobby || G.mode === 'duel' || G.mode === 'coop') { count(); return; }
+  const me_ = G, A = G.warmA = G.k === 'run' ? scenes.run.actor : scenes.arena.actors[0]; if (G.k === 'run') scenes.run.st.warm = 1; let i = -1, left = 0;
   const tick = () => {
     if (G !== me_ || !$('#ov')) return;
     if (left <= 0) { i++; if (i >= WARM.length) { count(); return; } left = WARM_SEC; const [pose, name, sub, speed] = WARM[i]; A.play(pose, { speed }); sfx('step'); speak(name);
@@ -108,10 +108,10 @@ function warm() {
     left--; G.tm = setTimeout(tick, 1000);
   }; tick();
 }
-function camFail() { $('#ov').innerHTML = `<div class="ovc"><h2>몸을 인식하지 못했어요</h2><p class="sub">지금은 운동을 시작할 수 없어요. 아래를 확인하고 다시 해 주세요.</p><ul class="safe"><li>${ic('cam')}<span>카메라 권한이 켜져 있나요?</span></li><li>${ic('star')}<span>방이 너무 어둡지 않나요?</span></li><li>${ic('target')}<span>두세 걸음 뒤로 물러설 수 있나요?</span></li></ul><button class="btn big wide" data-a="pl-check">다시 확인하기</button><button class="btn link" data-a="quit-now">나가기</button></div>`; sfx('fail'); }
+function camFail() { $('#ov').innerHTML = `<div class="ovc"><h2>몸을 인식하지 못했어요</h2><ul class="safe"><li>${ic('cam')}<span>카메라 권한이 켜져 있나요?</span></li><li>${ic('star')}<span>방이 너무 어둡지 않나요?</span></li><li>${ic('target')}<span>두세 걸음 뒤로 물러설 수 있나요?</span></li></ul><button class="btn big wide" data-a="pl-check">다시 확인하기</button><button class="btn link" data-a="quit-now">나가기</button></div>`; sfx('fail'); }
 function intro() { const n = G.round === 2 ? '레이싱' : MOVE[G.moves[G.round]].name; $('#ov').innerHTML = `<div class="rnd"><small>${G.round + 1}판</small><b>${n}</b></div>`; G.tm = setTimeout(count, 1300); }
 function count() {
-  if (G.warmA) { if (G.k === 'run') scenes.run.st.warm = 0; G.warmA.play(G.k === 'run' ? 'stretch' : 'idle'); G.warmA = null; }
+  if (G.warmA) { S.warmed = true; save(); if (G.k === 'run') scenes.run.st.warm = 0; G.warmA.play(G.k === 'run' ? 'stretch' : 'idle'); G.warmA = null; }
   const me_ = G; let n = 3; const o = $('#ov'); const tick = () => { if (G !== me_ || !o.isConnected) return; if (n > 0) { o.innerHTML = `<div class="cnt"><b>${n}</b></div>`; sfx('count'); if (!MOCK.quick) speak(['', '하나', '둘', '셋'][n], { rate: 1.4 }); n--; G.tm = setTimeout(tick, MOCK.quick ? 260 : 720); } else { o.innerHTML = '<div class="cnt go"><b>출발!</b></div>'; sfx('go'); speak('출발!'); vibe(40); play(); G.tm = setTimeout(() => { if (o.isConnected && G === me_ && G.phase === 'play') o.innerHTML = ''; }, 650); } }; tick();
 }
 function play() {
@@ -189,7 +189,7 @@ function pick() {
 }
 function drawPick() {
   const L = skills(), n = L.length, at = i => L[((i % n) + n) % n], k = at(G.sel), side = i => `<div class="sk-s ${G.cd[at(i)] ? 'cd' : ''}">${th('m', at(i))}</div>`;
-  $('#next').hidden = true; $('#bpad').innerHTML = `<div class="sk"><p class="sk-t">공격할 동작을 골라요</p><div class="sk-row">${side(G.sel - 1)}<button class="sk-a" data-a="sk" data-v="-1" aria-label="이전 동작">${ic('back')}</button><button class="sk-m ${G.cd[k] ? 'cd' : ''}" data-a="sk-go" aria-label="${MOVE[k].name} 고르기">${th('m', k)}${k === WEAK ? '<em>유리!</em>' : ''}${G.cd[k] ? `<span>${G.cd[k]}턴 쉬어요</span>` : ''}</button><button class="sk-a" data-a="sk" data-v="1" aria-label="다음 동작">${ic('next')}</button>${side(G.sel + 1)}</div><b class="sk-n">${MOVE[k].name}</b><p class="sk-d">${ic('clock')} 쉬는 턴 1<i></i>${ic('dumbbell')} 공격력 ${SK[k]}</p><button class="btn big" data-a="sk-go" ${G.cd[k] ? 'disabled' : ''}>이 동작으로 공격</button></div>`;
+  $('#next').hidden = true; $('#bpad').innerHTML = `<div class="sk"><div class="sk-row">${side(G.sel - 1)}<button class="sk-a" data-a="sk" data-v="-1" aria-label="이전 동작">${ic('back')}</button><button class="sk-m ${G.cd[k] ? 'cd' : ''}" data-a="sk-go" aria-label="${MOVE[k].name} 고르기">${th('m', k)}${k === WEAK ? '<em>유리!</em>' : ''}${G.cd[k] ? `<span>${G.cd[k]}턴 쉬어요</span>` : ''}</button><button class="sk-a" data-a="sk" data-v="1" aria-label="다음 동작">${ic('next')}</button>${side(G.sel + 1)}</div><b class="sk-n">${MOVE[k].name}</b><p class="sk-d">${ic('clock')} 쉬는 턴 1<i></i>${ic('dumbbell')} 공격력 ${SK[k]}</p><button class="btn big" data-a="sk-go" ${G.cd[k] ? 'disabled' : ''}>이 동작으로 공격</button></div>`;
   import('../three/thumbs.js').then(m => m.fillThumbs($('#view')));
 }
 function bossRep() {
@@ -198,7 +198,7 @@ function bossRep() {
   if (G.bhp <= 0) { G.phase = 'done'; scenes.arena.boss.die(); hitStop(.14); sfx('win'); scenes.arena.confetti(); scenes.arena.actors[0].play('happy'); $('#bpad').innerHTML = ''; G.tm = setTimeout(() => result({ stage: G.stage, star: clamp(G.hp, 1, 3), score: G.score + G.hp * 800, sec: G.sec, reps: G.reps }), 2200); return; }
   if (G.left <= 0) { G.bp = 'wait'; G.cd[G.mv] = 2; G.tm = setTimeout(guard, 900); }
 }
-function guard() { if (!G || G.phase !== 'play') return; G.bp = 'guard'; G.gt = 0; G.gh = 0; speak('버텨요!'); scenes.arena.actors[0].play('guard'); $('#bpad').innerHTML = `<div class="pad one"><p class="sk-t warn">공격이 와요! 꾹 눌러 버텨요</p><button class="rep hold" data-k="hold"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle id="rh" cx="50" cy="50" r="46"/></svg><b>버티기</b></button></div>`; bindPad(); }
+function guard() { if (!G || G.phase !== 'play') return; G.bp = 'guard'; G.gt = 0; G.gh = 0; speak('버텨요!'); scenes.arena.actors[0].play('guard'); $('#bpad').innerHTML = `<div class="pad one"><button class="rep hold" data-k="hold"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><circle id="rh" cx="50" cy="50" r="46"/></svg><b>버티기</b></button></div>`; bindPad(); }
 function bossFrame(dt) {
   if (G.bp !== 'guard') return; G.gt += dt; if (held === 'hold') G.gh += dt; const r = $('#rh'); if (r) r.style.strokeDashoffset = 289 * (1 - clamp(G.gh / 1.6, 0, 1));
   if (G.gt > 2.1 && !G.hitDone) { G.hitDone = 1; scenes.arena.bossAttack(); }
@@ -206,7 +206,7 @@ function bossFrame(dt) {
 }
 on({
   sk: v => { const n = skills().length; G.sel = (G.sel + +v + n) % n; drawPick(); },
-  'sk-go': () => { const k = skills()[G.sel]; if (G.cd[k] || G.bp !== 'pick') return; G.mv = k; G.bp = 'atk'; G.left = 6; G.last = G.sec - 1; $('#bpad').innerHTML = `<p class="left6"><b id="b-left">6</b>번 남았어요</p>${repPad(MOVE[k].name, '박자에 맞춰 누르면 더 세요')}`; bindPad(); },
+  'sk-go': () => { const k = skills()[G.sel]; if (G.cd[k] || G.bp !== 'pick') return; G.mv = k; G.bp = 'atk'; G.left = 6; G.last = G.sec - 1; $('#bpad').innerHTML = `<p class="left6"><b id="b-left">6</b>번 남았어요</p>${repPad(MOVE[k].name)}`; bindPad(); },
 });
 
 /* ---------- 조작: 버튼 · 밀기 · 키보드 ---------- */
@@ -226,11 +226,11 @@ export function playKey(e, dn) {
 /* 사람이 화면 밖으로: 혼자 하면 자동 멈춤, 대결·협동은 점수만 안 올라요 */
 function away(v) {
   if (!G || G.phase !== 'play') return; G.away = v; const solo = G.mode !== 'duel' && G.mode !== 'coop'; if (G.k === 'run') scenes.run.setAway(v); $('#cam').classList.toggle('out', v);
-  $('#ov').innerHTML = v ? `<div class="ovc mini"><h2>${solo ? '잠깐 멈췄어요' : '화면에 안 보여요'}</h2><p class="sub">${solo ? '온몸이 보이면 이어서 할게요.' : '게임은 계속돼요. 보일 때까지 점수가 안 올라요.'}</p><button class="btn wide" data-a="cam-away">화면 안으로 들어오기</button></div>` : '';
+  $('#ov').innerHTML = v ? `<div class="ovc mini"><h2>${solo ? '잠깐 멈췄어요' : '화면에 안 보여요'}</h2><p class="sub">${solo ? '온몸이 보이게 서요' : '점수가 멈췄어요'}</p><button class="btn wide" data-a="cam-away">화면 안으로 들어오기</button></div>` : '';
 }
 on({
   'cam-away': () => away(!G.away), 'pl-check': check, 'warm-skip': () => { if (!G || G.phase !== 'ready') return; clearTimeout(G.tm); count(); },
-  quit: () => { if (!G || G.phase === 'done') return; const run = G.k === 'run' && G.phase === 'play' && !G.away; if (run) scenes.run.st.paused = true; const ph = G.phase; G.phase = 'hold'; clearTimeout(G.tm); modal({ title: '그만할까요?', body: G.mode === 'story' && !G.tutorial ? '지금 나가면 별과 보상은 없고, 입장 횟수는 돌아오지 않아요.' : '지금 나가면 이번 기록은 남지 않아요.', lock: true, col: true, btns: [{ t: '계속하기', f: () => { G.phase = ph; if (run) scenes.run.st.paused = false; if (ph === 'ready') check(); else if (ph === 'wait') nextTm(); } }, ...(canEarly(ph) ? [{ t: '여기까지 하고 끝내기', c: 'green', f: finishEarly }] : []), { t: canEarly(ph) ? '기록 없이 그만하기' : '그만하기', c: 'white', f: leaveGame }] }); },
+  quit: () => { if (!G || G.phase === 'done') return; const run = G.k === 'run' && G.phase === 'play' && !G.away; if (run) scenes.run.st.paused = true; const ph = G.phase; G.phase = 'hold'; clearTimeout(G.tm); modal({ title: '그만할까요?', body: G.mode === 'story' && !G.tutorial ? '중도 포기 시 보상 및 입장 횟수가 소멸되며, 이번 기록은 저장되지 않습니다.' : '중도 포기 시 이번 기록은 저장되지 않습니다.', lock: true, col: true, btns: [{ t: '계속하기', f: () => { G.phase = ph; if (run) scenes.run.st.paused = false; if (ph === 'ready') check(); else if (ph === 'wait') nextTm(); } }, ...(canEarly(ph) ? [{ t: '여기까지 하고 끝내기', c: 'green', f: finishEarly }] : []), { t: canEarly(ph) ? '기록 없이 그만하기' : '그만하기', c: 'white', f: leaveGame }] }); },
   'quit-now': () => leaveGame(),
 });
 function nextTm() { if (G && G.kind === 'duel') { G.round = Math.min(2, G.round + 1); G.ot = 0; G.phase = 'ready'; draw(); ready(); } }
@@ -279,42 +279,27 @@ screen('result', {
   html: () => {
     if (!R) return '<div class="tut-card"><h2>아직 운동 결과가 없어요</h2><button class="btn wide" data-a="tab" data-v="story">운동하러 가기</button></div>';
     const st = R.mode === 'story', win = ok(), again = `<button class="btn white r-ag" data-a="r-again">다시 하기${st && !R.tutorial ? `<small class="${freeRetry() ? 'free' : ''}">${freeRetry() ? '첫 번째는 무료' : `입장 1번 사용 · ${entriesLeft()}번 남음`}</small>` : ''}</button>`; let mid = '', btn = '';
-    if (st) { mid = win ? `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < R.star ? 'on' : ''}" style="animation-delay:${.25 + i * .22}s">${ic('star')}</span>`).join('')}</div><p class="r-score num">${fmt(R.score)}점${R.best ? '<em>최고 기록</em>' : ''}</p>` : `<p class="sub">${R.early ? '끝까지 가지 않아 별은 없지만, 운동한 만큼 기록과 경험치는 남았어요.' : '코스 끝까지 가면 클리어예요. 다시 도전해 볼까요?'}</p>`; const nx = STAGES[STAGE[R.stage].k + 1]; btn = R.tutorial ? (win ? '<button class="btn big wide" data-a="r-home">홈으로 가기</button>' : '<button class="btn big wide" data-a="r-again">다시 하기</button>') : `${again}${win && nx ? `<button class="btn" data-a="r-next">다음 ${nx.id}</button>` : '<button class="btn" data-a="r-map">스테이지 보기</button>'}`; }
-    else if (R.mode === 'race' || R.mode === 'limit') { const C = CHALLENGES[R.mode]; mid = R.value == null ? '<p class="sub">끝까지 달리지 않아 기록은 남지 않았어요. 운동한 만큼 경험치는 받았어요.</p>' : `<p class="r-val num">${R.mode === 'race' ? R.value.toFixed(1) : R.value}<small>${C.unit}</small>${R.best ? '<em>최고 기록</em>' : ''}</p><div class="r-steps">${C.steps.map((s, i) => `<i class="${i < S.challenge[R.mode + 'Step'] ? 'on' : ''}">${s}${C.unit}</i>`).join('')}</div>${R.steps ? `<p class="sub">새로 깬 단계 ${R.steps}개!</p>` : ''}${R.mode === 'race' ? vsPast() : ''}`; btn = '<button class="btn white" data-a="r-again">다시 하기</button><button class="btn" data-a="r-rank">순위 보기</button>'; }
+    if (st) { mid = win ? `<div class="bigstars">${[0, 1, 2].map(i => `<span class="${i < R.star ? 'on' : ''}" style="animation-delay:${.25 + i * .22}s">${ic('star')}</span>`).join('')}</div><p class="r-score num">${fmt(R.score)}점${R.best ? '<em>최고 기록</em>' : ''}</p>` : `<p class="sub">${R.early ? '완주하지 못했어요 · 경험치만 획득' : '완주하지 못했어요'}</p>`; const nx = STAGES[STAGE[R.stage].k + 1]; btn = R.tutorial ? (win ? '<button class="btn big wide" data-a="r-home">홈으로 가기</button>' : '<button class="btn big wide" data-a="r-again">다시 하기</button>') : `${again}${win && nx ? `<button class="btn" data-a="r-next">다음 ${nx.id}</button>` : '<button class="btn" data-a="r-map">스테이지 보기</button>'}`; }
+    else if (R.mode === 'race' || R.mode === 'limit') { const C = CHALLENGES[R.mode]; mid = R.value == null ? '<p class="sub">완주하지 못했어요 · 경험치만 획득</p>' : `<p class="r-val num">${R.mode === 'race' ? R.value.toFixed(1) : R.value}<small>${C.unit}</small>${R.best ? '<em>최고 기록</em>' : ''}</p><div class="r-steps">${C.steps.map((s, i) => `<i class="${i < S.challenge[R.mode + 'Step'] ? 'on' : ''}">${s}${C.unit}</i>`).join('')}</div>${R.steps ? `<p class="sub">새로 깬 단계 ${R.steps}개!</p>` : ''}${R.mode === 'race' ? vsPast() : ''}`; btn = '<button class="btn white" data-a="r-again">다시 하기</button><button class="btn" data-a="r-rank">순위 보기</button>'; }
     else if (R.mode === 'mini') { mid = `<p class="r-val num">${R.reps}<small>회</small></p><p class="sub">${MOVE[R.move].name} · ${MOVE[R.move].part} 운동</p>`; btn = '<button class="btn white" data-a="r-again">다시 하기</button><button class="btn" data-a="r-mini">다른 동작</button>'; }
     else if (R.mode === 'duel') { mid = `<table class="r-duel"><tr><th></th><th>나</th><th>${esc(R.foe.name)}</th></tr>${[0, 1, 2].map(i => `<tr><td>${i + 1}판 ${i < 2 ? MOVE[R.g.moves[i]].name : '레이싱'}</td><td class="${R.my[i] >= R.op[i] ? 'w' : ''}">${fmt(R.my[i])}</td><td class="${R.op[i] > R.my[i] ? 'w' : ''}">${fmt(R.op[i])}</td></tr>`).join('')}<tr class="t"><td>합계</td><td>${fmt(sum(R.my))}</td><td>${fmt(sum(R.op))}</td></tr></table>`; btn = '<button class="btn white" data-a="r-multi">나가기</button><button class="btn" data-a="r-again">다시 겨루기</button>'; }
     else { mid = `<div class="r-mates">${R.counts.map((c, i) => `<div><span class="av">${th('a', i ? R.g.mates[i - 1].animal + ':' + R.g.mates[i - 1].skin : S.animal + ':' + me().skin)}</span><b>${c}회</b><small>${i ? esc(R.g.mates[i - 1].name) : '나'}</small></div>`).join('')}</div>`; btn = '<button class="btn white" data-a="r-multi">나가기</button><button class="btn" data-a="r-again">다시 하기</button>'; }
     const by = R.by ? Object.entries(R.by).map(([k, n]) => `${kName(k)} ${n}`).join(' · ') : '';
-    return `<div class="bubble rb"><b>${R.say}</b></div><div class="r-card"><p class="tiny">${R.title} 결과</p><h2>${resHead()}</h2>${mid}${R.offline ? `<div class="offl">${ic('wifi')}<span>인터넷이 끊겨 있어요. 기록은 남았고, 보상은 다시 연결되면 받아요.</span></div>` : ''}${reward() ? `<div class="rws ${R.offline ? 'pend' : ''}">${reward()}</div>` : R.mode === 'duel' ? '<p class="sub">경험치는 이긴 사람만 받아요.</p>' : ''}${by ? `<p class="tiny by">${by}</p>` : ''}${R.hr ? `<p class="tiny by">심박 평균 ${R.hr.avg} · 최고 ${R.hr.max} (흉내 값)</p>` : ''}<div class="r-btn">${btn}</div>${canShare() ? `<button class="btn white wide r-share" data-a="r-share">${ic('send')}자랑 카드 만들기</button>` : ''}${R.tutorial || R.mode === 'duel' || R.mode === 'coop' ? '' : `<button class="btn link wide r-exit" data-a="r-exit">${ic('out')}운동 끝내고 나가기</button>`}</div>`;
+    return `<div class="bubble rb"><b>${R.say}</b></div><div class="r-card"><p class="tiny">${R.title} 결과</p><h2>${resHead()}</h2>${mid}${R.offline ? `<div class="offl">${ic('wifi')}<span>인터넷이 끊겨 있어요. 기록은 남았고, 보상은 다시 연결되면 받아요.</span></div>` : ''}${reward() ? `<div class="rws ${R.offline ? 'pend' : ''}">${reward()}</div>` : ''}${by ? `<p class="tiny by">${by}</p>` : ''}${R.hr ? `<p class="tiny by">심박 평균 ${R.hr.avg} · 최고 ${R.hr.max} (흉내 값)</p>` : ''}<div class="r-btn">${btn}</div>${canShare() ? `<button class="btn white wide r-share" data-a="r-share">${ic('send')}자랑 카드 만들기</button>` : ''}${R.tutorial || R.mode === 'duel' || R.mode === 'coop' ? '' : `<button class="btn link wide r-exit" data-a="r-exit">${ic('out')}운동 끝내고 나가기</button>`}</div>`;
   },
   enter() {
     const win = R && ok(); setMood('home'); showScene(scenes.show, { ...(S ? me() : { animal: 'cat' }), pose: win ? 'happy' : 'sad', bg: win ? (R && R.star === 3 ? 'gold' : 'mint') : 'blue', view: [.245, 8.2], auto: true }); if (!R) return; speak(R.say);
     if (win) { scenes.show.confetti(); setTimeout(() => sfx('coin'), 500); if (R.mode === 'story') for (let i = 0; i < R.star; i++) setTimeout(() => sfx('star'), 260 + i * 220); }
-    const q = []; if (R.opened && R.opened.length) q.push({ title: '새 동작이 열렸어요!', body: `<div class="newm">${R.opened.map(m => `<div>${th('m', m)}<b>${MOVE[m].name}</b></div>`).join('')}</div>미니게임에서 바로 해 볼 수 있어요.` }); if (R.badge) q.push({ title: `새 칭호 「${R.badge}」`, body: '내 정보에서 칭호를 바꿀 수 있어요.' }); if (R.lvUp) q.unshift({ lv: R.lvUp }); const pop = () => { if (!$('#view').classList.contains('res')) return; const n = q.shift(); if (n && n.lv) levelUp(n.lv, pop); else if (n) modal({ ...n, btns: [{ t: '좋아요', f: () => { setTimeout(pop, 60); } }] }); }; setTimeout(() => { if ($('#view').classList.contains('res')) { if (q.length && !q[0].lv) sfx('pop'); pop(); } }, 1250);
+    const q = []; if (R.opened && R.opened.length) q.push({ title: '새 동작이 열렸어요!', body: `<div class="newm">${R.opened.map(m => `<div>${th('m', m)}<b>${MOVE[m].name}</b></div>`).join('')}</div>` }); if (R.badge) q.push({ title: `새 칭호 「${R.badge}」`, body: '' }); if (R.lvUp) q.unshift({ lv: R.lvUp }); const pop = () => { if (!$('#view').classList.contains('res')) return; const n = q.shift(); if (n && n.lv) levelUp(n.lv, pop); else if (n) modal({ ...n, btns: [{ t: '좋아요', f: () => { setTimeout(pop, 60); } }] }); }; setTimeout(() => { if ($('#view').classList.contains('res')) { if (q.length && !q[0].lv) sfx('pop'); pop(); } }, 1250);
   },
 });
 on({
   'r-again': () => { const g = R.g; if (g.mode === 'story') startStage(g.stage, { tutorial: g.tutorial, free: freeRetry(), retry: (g.retry || 0) + 1 }); else if (g.mode === 'mini') startMini(g.move); else if (g.mode === 'duel') startDuel(g.foe.id); else if (g.mode === 'coop') startCoop(g.mates.map(m => m.id)); else startChallenge(g.mode); },
-  'r-next': () => { const n = STAGES[STAGE[R.stage].k + 1]; startStage(n.id); }, 'r-map': () => go('story'), 'r-rank': () => go('challenge', { k: R.mode, rank: 1 }), 'r-mini': () => go('mini'), 'r-multi': () => go('multi'), 'r-home': () => go('home', { welcome: 1 }), 'r-exit': () => { sfx('good'); go('home'); toast('수고했어요! 오늘 기록은 기록 탭에서 볼 수 있어요'); },
-  'app-exit': () => modal({ title: '앱을 끝낼까요?', body: coolDue() ? '끝내기 전에 22초 동안 숨을 골라요. 건너뛸 수도 있어요.' : '오늘 기록은 모두 저장돼 있어요.', btns: [{ t: '더 할래요', c: 'white' }, { t: '끝내기', f: () => { if (!coolDue()) { goodbye(); return; } S.daily.cooled = 1; save(); go('cool', {}, { replace: true }); } }] }),
-  'r-share': () => { if (making || !R) return; making = true; shareCard(cardOf()).catch(e => { console.warn('자랑 카드', e); toast('카드를 만들지 못했어요'); }).finally(() => { making = false; }); }, 'cool-skip': () => goodbye(),
+  'r-next': () => { const n = STAGES[STAGE[R.stage].k + 1]; startStage(n.id); }, 'r-map': () => go('story'), 'r-rank': () => go('challenge', { k: R.mode, rank: 1 }), 'r-mini': () => go('mini'), 'r-multi': () => go('multi'), 'r-home': () => go('home', { welcome: 1 }), 'r-exit': () => { sfx('good'); go('home'); toast('수고했어요!'); },
+  'app-exit': () => modal({ title: '앱을 끝낼까요?', body: '', btns: [{ t: '더 할래요', c: 'white' }, { t: '끝내기', f: goodbye }] }),
+  'r-share': () => { if (making || !R) return; making = true; shareCard(cardOf()).catch(e => { console.warn('자랑 카드', e); toast('카드를 만들지 못했어요'); }).finally(() => { making = false; }); },
 });
 let making = false;
-/* 정리 운동을 보여 줄 때: 오늘 운동을 했고, 오늘 아직 안 했고, 설정이 켜져 있을 때 */
-const coolDue = () => S.set.warm && !S.daily.cooled && S.logs.some(l => l.d === dkey());
-function goodbye() { sfx('good'); clearHist(); go('title'); toast('오늘도 수고했어요. 또 만나요!'); }
+function goodbye() { touch(); sfx('good'); clearHist(); go('title'); toast('오늘도 수고했어요. 또 만나요!'); }
 
-/* ---------- 정리 운동: 내 정보의 「앱 끝내기」를 누르면 하루에 한 번만 숨을 고르고 첫 화면으로 가요 (22초, 건너뛰기 · 설정에서 끄기) ---------- */
-const COOL = [['들이쉬어요', 4, 'in', 'stretch', .25], ['천천히 내쉬어요', 4, 'out', 'idle', .7], ['들이쉬어요', 4, 'in', 'stretch', .25], ['천천히 내쉬어요', 4, 'out', 'idle', .7], ['옆구리를 늘려요', 6, 'side', 'bend', .35]];
-let coolTm = 0;
-screen('cool', {
-  code: 'S-16', title: '정리 운동', over: true, noHist: true, cls: 'cool',
-  html: () => `<div class="bubble rb"><b>${sayAs('숨을 고르자!')}</b></div><div class="r-card"><p class="tiny">정리 운동</p><div class="breath" id="br"><i></i><b class="num" id="br-n"></b></div><h2 id="br-t"></h2><button class="btn white wide" data-a="cool-skip">건너뛰고 끝내기</button></div>`,
-  enter() {
-    setMood('home'); showScene(scenes.show, { ...me(), pose: 'idle', bg: 'mint', view: [.245, 8.2], auto: false, ry: 0 }); clearTimeout(coolTm); let i = -1, left = 0;
-    const tick = () => { if (!$('#br')) return; if (left <= 0) { i++; if (i >= COOL.length) { goodbye(); return; } const [t, n, c, pose, speed] = COOL[i]; left = n; set('#br-t', t); $('#br').className = `breath ${c}`; if (scenes.show.actor) scenes.show.actor.play(pose, { speed }); speak(t, { rate: .95 }); } set('#br-n', left); left--; coolTm = setTimeout(tick, 1000); };
-    coolTm = setTimeout(tick, 350);
-  },
-  leave() { clearTimeout(coolTm); hush(); },
-});
 export const inPlay = () => !!G && $('#view').classList.contains('play');

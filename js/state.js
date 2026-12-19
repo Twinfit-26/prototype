@@ -1,5 +1,6 @@
 /* 상태 저장과 규칙(보상·입장·뽑기·퀘스트). 실제 앱에서는 서버 함수가 할 계산을 목업에서는 여기서 흉내 내요 */
 import { ANIMAL, BANNERS, BASE_ANIMALS, DAILY, GUIDE, ATTEND, FRIENDS, REQUESTS, MOVES, MOVE, RARITY, SKINS, SKIN, STAGES, STAGE, STAR_REWARD, STORY_FREE, TICKET_PRICE, AD_STORY_MAX, AD_CLOUD_MAX, CHALLENGES, PLANS, LEVELS, FOOD, TITLES, CAL_COLORS, TONE_LINES } from './data.js';
+import { ON } from './features.js';
 
 const KEY = 'twinfit.proto.v1' + ((location.pathname.match(/^\/prototype\/([\w-]+)\//) || [])[1] || '').replace(/^(.)/, '.$1');   // …/dev/ · …/dev2/ 같은 미리보기 주소는 저장값을 따로 써요(공개 주소의 저장값과 섞이지 않게)
 export const pad = n => String(n).padStart(2, '0');
@@ -24,7 +25,7 @@ const base = () => ({
   room: { v: 2, theme: 'wood', items: BASIC() }, owned: { phone: 1, calendar: 1 }, themes: ['wood'], foods: { kibble: 2 },
   dex: {}, guest: null, friends: [], requests: [], sent: [], blocked: [], invites: [],
   miles: {}, pulls: [], closed: {}, title: 'seed', titles: ['seed'],
-  guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, attendDays: [], calColor: {}, voice: {}, daily: daily0(), pending: [], tutorial: false, ghost: null,
+  guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, attendDays: [], calColor: {}, voice: {}, daily: daily0(), pending: [], tutorial: false, ghost: null, warmed: false,
   set: { bgm: 60, sfx: 70, amb: 50, voice: true, warm: true, ghost: true, alarm: true, time: '19:00', comeback: true }, inquiries: [],
 });
 
@@ -54,7 +55,8 @@ export function friendRoom(f) {
   const n = f.id.charCodeAt(1) + f.lv, all = ['sofa', 'desk', 'cattower', 'bed', 'shelf', 'rack', 'bag', 'treadmill'], pr = ['plant', 'gymball', 'cactus', 'campfire', 'lamp', 'flower', 'trophy'];
   return { theme: f.theme, items: [{ id: 'rug', x: 0, z: 1, r: 0 }, { id: all[n % 8], x: -1.5, z: -2.3, r: 0 }, { id: all[(n + 3) % 8], x: 1.2, z: -2.3, r: 0 }, { id: all[(n + 5) % 8], x: -4.1, z: -2.1, r: 0 }, { id: all[(n + 6) % 8], x: 4.3, z: -1.4, r: -.5 }, { id: pr[n % 7], x: -2.9, z: -.6, r: 0 }, { id: pr[(n + 2) % 7], x: 2.6, z: .6, r: 0 }, { id: pr[(n + 4) % 7], x: -.3, z: -2.9, r: 0 }] };
 }
-export const calColor = k => S.calColor[k] || CAL_COLORS[k];
+export const calColor = k => (ON.calColor && S.calColor[k]) || CAL_COLORS[k];
+export const ghostOn = () => ON.ghost && S.set.ghost;
 function fixRoom() {
   const r = S.room; if (r.v === 2) return; const old = r.items.length === 6 && r.items[1] && r.items[1].id === 'sofa' && r.items[1].x === -1.05;
   if (old) { r.items = demoRoom(); for (const k in DEMO_OWNED) S.owned[k] = Math.max(S.owned[k] || 0, DEMO_OWNED[k]); }
@@ -86,6 +88,16 @@ export function demoState() {
 }
 
 export let S = null;
+/* 준비 운동은 앱을 끈 뒤 4시간이 지나야 다시 나와요 (날짜가 바뀌는 것과는 상관없어요).
+   켜져 있는 동안 시각을 계속 남겨 두고, 다시 왔을 때 비어 있던 시간을 재요. 저장값과 따로 둬서 다른 탭의 기록을 덮지 않아요 */
+const SEEN = KEY + '.seen'; export const REST_MS = 4 * 3600e3;
+export function touch(now = Date.now()) {
+  if (!S) return; let t = 0; try { t = +localStorage.getItem(SEEN) || 0; } catch (e) { /* 무시 */ }
+  if (S.warmed && t && now - t >= REST_MS) { S.warmed = false; save(); }
+  try { localStorage.setItem(SEEN, String(now)); } catch (e) { /* 무시 */ }
+}
+/* 목업 확인용: 앱을 끈 지 4시간이 지난 것처럼 */
+export function skipRest() { if (!S) return; S.warmed = false; save(); }
 /* 목업 전용 스위치 (저장하지 않아요): 오프라인 · 카메라 인식 실패 · 날씨 · 심박수(null = 끔) */
 export const MOCK = { offline: false, camFail: false, weather: 'clear', night: null, quick: false, hr: null };
 const subs = new Set();
@@ -94,7 +106,7 @@ export function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S
 export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; S.set = { ...base().set, ...j.set }; fixRoom(); fixBody(); fixAttend(); fixToys(); roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
 export function startDemo() { S = demoState(); save(); }
 export function startNew(info) { S = { ...base(), ...info }; S.set = { ...base().set, ...info.set }; S.startW = info.weights[0].kg; save(); }
-export function wipe() { S = null; try { localStorage.removeItem(KEY); } catch (e) { /* 무시 */ } }
+export function wipe() { S = null; try { localStorage.removeItem(KEY); localStorage.removeItem(SEEN); } catch (e) { /* 무시 */ } }
 /* 날짜가 바뀌면 하루 값(입장 횟수 · 일일 퀘스트 · 광고)을 새로 시작해요 */
 export function roll() { if (S && S.daily.date !== dkey()) { S.daily = daily0(); S.full = Math.max(5, S.full - 12); } }
 

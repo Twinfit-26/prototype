@@ -47,7 +47,7 @@ export function initEvents() {
 let closer = null, mid = 0;
 export function modal({ pic = '', title, body = '', btns = [{ t: '확인' }], col = false, lock = false, onClose = null }) {
   const m = $('#modal'), id = ++mid; closer = onClose;
-  m.innerHTML = `<div class="dim" ${lock ? '' : 'data-x="1"'}></div><div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}">${pic ? `<div class="pic">${pic}</div>` : ''}<h3>${title}</h3><div class="sub">${body}</div><div class="btns ${col ? 'col' : ''}">${btns.map((b, i) => `<button class="btn ${b.c || ''}" data-i="${i}" ${b.off ? 'disabled' : ''}>${b.t}</button>`).join('')}</div></div>`;
+  m.innerHTML = `<div class="dim" ${lock ? '' : 'data-x="1"'}></div><div class="md" role="dialog" aria-modal="true" aria-label="${esc(title)}">${pic ? `<div class="pic">${pic}</div>` : ''}<h3>${title}</h3>${body ? `<div class="sub">${body}</div>` : ''}<div class="btns ${col ? 'col' : ''}">${btns.map((b, i) => `<button class="btn ${b.c || ''}" data-i="${i}" ${b.off ? 'disabled' : ''}>${b.t}</button>`).join('')}</div></div>`;
   m.classList.add('on'); fillThumbs(m);
   m.onclick = e => { if (e.target.dataset.x) { closeModal(); return; } const b = e.target.closest('[data-i]'); if (b) { sfx('tap'); const q = btns[b.dataset.i], keep = q.f && q.f() === false; if (!keep && mid === id) closeModal(); } };
 }
@@ -61,7 +61,7 @@ export function sheet(title, html, { onClose } = {}) {
 export function redrawSheet() { const b = $('#sheet .sbody'); if (b && sheetDraw) { b.innerHTML = sheetDraw(); fillThumbs(b); } }
 export function closeSheet() { const s = $('#sheet'); if (!s.classList.contains('on')) return; s.classList.remove('on'); s.innerHTML = ''; sheetDraw = null; const c = s._close; s._close = null; if (c) c(); }
 export function toast(t, ms = 2200) { const r = $('#toast'), d = document.createElement('div'); d.textContent = t; r.append(d); while (r.children.length > 2) r.firstChild.remove(); setTimeout(() => d.remove(), ms); }
-export function needMoney(kind) { modal({ title: kind === 'coin' ? '코인이 모자라요' : '구름담요가 모자라요', body: '충전하거나 운동 보상으로 모을 수 있어요.', btns: [{ t: '닫기', c: 'white' }, { t: '충전하기', f: () => { closeModal(); acts.charge(); return false; } }] }); }
+export function needMoney(kind) { modal({ title: kind === 'coin' ? '코인이 모자라요' : '구름담요가 모자라요', body: '', btns: [{ t: '닫기', c: 'white' }, { t: '충전하기', f: () => { closeModal(); acts.charge(); return false; } }] }); }
 
 /* ---------- 화면 이동 ---------- */
 export const SC = {}; export const cur_ = { id: null, p: {} }; const hist = [];
