@@ -1,5 +1,5 @@
 /* 운동장 장면: 미니게임 · 한계 돌파 · 보스(1-10) · 대결 1·2판 · 협동 보스 · 대기방 */
-import { T, G, Kit, VC, Burst, jitter, rnd, flatMat, glow, damp, clay, mesh } from './core.js';
+import { T, G, Kit, VC, Burst, jitter, rnd, flatMat, glow, damp, clay, mesh, hitStop } from './core.js';
 import { makeActor } from './actors.js';
 import { Monster } from './monsters.js';
 import { THEMES3D, Sky, tree, pine, palm, rock, bush, tuft, flower, mushroom, lantern, catStatue, sea, mix, campfire } from './nature.js';
@@ -42,6 +42,8 @@ export class ArenaScene {
   }
   join(i, d, q) { q = q || [this.pads[i].position.x, this.pads[i].position.z, 0]; const a = makeActor(d.animal, d.skin, d.body || 0); a.root.position.set(q[0], .13, q[1]); a.root.rotation.y = q[2]; a.base = q; this.scene.add(a.root); this.actors[i] = a; a.shadow.position.y = .02; a.play('idle'); return a; }
   rep(i, arch, dur = .46) { const a = this.actors[i]; if (!a) return; a.rep(arch, dur); this.burst.emit(new T.Vector3(a.root.position.x, .2, a.root.position.z), { n: 5, colors: [PAD[i % 4], 0xffffff], speed: 2.2, up: 1.8, size: .08, life: .45 }); }
+  /* 연속 성공 축하 (단계 1~3) */
+  combo(i, c, hex) { const a = this.actors[i]; if (a) this.burst.emit(a.root.position.clone().setY(.8), { n: 12 + c * 8, colors: [hex, 0xffffff], speed: 2.4 + c * .6, up: 2.6 + c * .6, size: .1 + c * .02, life: .9 }); }
   /* 공격이 날아가 몬스터가 맞아요 */
   hitBoss(i, big) { const b = this.boss, a = this.actors[i]; if (!b) return; const from = a ? a.root.position : new T.Vector3(); this.shots = this.shots || []; const m = glow([0xffd24a, 0x8ff7ff, 0xffa6cf, 0xb6ff8f][i % 4], big ? 1.5 : .9, 1); m.position.set(from.x, 1, from.z); this.scene.add(m); this.shots.push({ m, t: 0, big, from: m.position.clone() }); }
   bossAttack() { if (this.boss) { this.boss.attack(); this.atk = .42; } }
@@ -49,7 +51,7 @@ export class ArenaScene {
   confetti() { for (const x of [-1.4, 0, 1.4]) this.burst.emit(new T.Vector3(x, 2.4, 0), { n: 26, colors: [0xff6b5a, 0xffd166, 0x4fc3a1, 0x5aa9ff, 0xffffff], speed: 3.4, up: 4, size: .15, life: 1.7, grav: 4.5 }); }
   update(dt, t) {
     this.t0 += dt; this.actors.forEach(a => a && a.update(dt)); if (this.boss) this.boss.update(dt);
-    if (this.shots) this.shots = this.shots.filter(s => { s.t += dt * 2.9; const q = Math.min(1, s.t), B = this.boss ? this.boss.root.position : s.from; s.m.position.set(s.from.x + (B.x - s.from.x) * q, 1 + Math.sin(q * Math.PI) * .8, s.from.z + (B.z + .9 - s.from.z) * q); if (q >= 1) { s.m.removeFromParent(); if (this.boss) { this.boss.hit(); this.burst.emit(s.m.position, { n: s.big ? 22 : 9, colors: [0xffe07a, 0xffffff, 0xffa6cf], speed: 4, up: 3, size: .17 }); this.shake = s.big ? .35 : .14; } return false; } return true; });
+    if (this.shots) this.shots = this.shots.filter(s => { s.t += dt * 2.9; const q = Math.min(1, s.t), B = this.boss ? this.boss.root.position : s.from; s.m.position.set(s.from.x + (B.x - s.from.x) * q, 1 + Math.sin(q * Math.PI) * .8, s.from.z + (B.z + .9 - s.from.z) * q); if (q >= 1) { s.m.removeFromParent(); if (this.boss) { this.boss.hit(); this.burst.emit(s.m.position, { n: s.big ? 22 : 9, colors: [0xffe07a, 0xffffff, 0xffa6cf], speed: 4, up: 3, size: .17 }); this.shake = s.big ? .35 : .14; if (s.big) hitStop(.07); } return false; } return true; });
     if (this.atk > 0) { this.atk -= dt; if (this.atk <= 0) { this.shake = .4; this.actors.forEach((a, i) => a && this.burst.emit(a.root.position.clone().setY(.8), { n: 8, colors: [0xb79bff, 0xffffff], speed: 3, up: 2 })); } }
     this.shake = Math.max(0, this.shake - dt); const k = this.shake * .3, sway = Math.sin(t * .35) * .16, c = this.camera;
     c.position.set(damp(c.position.x, this.cx.p.x + sway, 3, dt) + (Math.random() - .5) * k, damp(c.position.y, this.cx.p.y, 3, dt) + (Math.random() - .5) * k, damp(c.position.z, this.cx.p.z * (c.aspect < .5 ? 1.06 : 1), 3, dt)); c.lookAt(this.cx.l);
@@ -115,7 +117,17 @@ export class ShowScene {
     this.gt = 0; this.setBg('night'); if (this.actor) this.actor.root.visible = false;
   }
   skipGacha() { const m = this.gm; if (!m) return; this.gt = Math.max(this.gt, m.landed ? m.t1 + m.hold : m.t1 - .04); }
-  endGacha() { this.gm = null; this.met.forEach(q => { q.s.material.opacity = q.c.material.opacity = 0; }); this.rings.forEach(r => { r.material.opacity = 0; }); this.pillar.material.opacity = 0; this.rays.visible = false; this.flash.material.opacity = 0; }
+  endGacha() { this.gm = null; if (this.lv) { this.lv = null; if (this.actor) this.actor.root.position.y = 0; this.halo.material.color.set(0xfff1c4); this.halo.material.opacity = .5; } this.met.forEach(q => { q.s.material.opacity = q.c.material.opacity = 0; }); this.rings.forEach(r => { r.material.opacity = 0; }); this.pillar.material.opacity = 0; this.rays.visible = false; this.flash.material.opacity = 0; }
+  /* 레벨업 연출: 금빛 기둥과 고리 속에서 세 번 뛰어올라요 (3.2초) */
+  levelUp() { if (!this.actor || this.gm) return; this.endGacha(); this.lv = { t: 0, n: 0, f: 1 }; this.hop = null; this.pillar.material.color.set(0xffd65c); this.halo.material.color.set(0xffc93d); this.rings.forEach(r => r.material.color.set(0xffd65c)); this.rays.children.forEach((r, i) => r.material.color.set([0xffd65c, 0xfff2b8, 0xff9d3c][i % 3])); this.actor.play('happy'); this.confetti(); }
+  lvTick(dt) {
+    const L = this.lv, g = (L.t += dt), out = Math.min(1, Math.max(0, 3.2 - g) / .7), k = g / .62;
+    this.actor.root.position.y = k < 3 ? Math.abs(Math.sin(k * Math.PI)) * .55 : 0; if (Math.floor(k) > L.n && L.n < 3) { L.n++; this.fx.emit(P.set(0, .08, 0), { n: 22, colors: [0xffd65c, 0xffffff, 0xff9d3c], speed: 2.2, up: 2.6, size: .09, life: .9, grav: 4 }); }
+    this.pillar.material.opacity = Math.min(1, g * 5) * out * .8; this.pillar.scale.set(2 + Math.sin(g * 20) * .12, 13, 1); this.rays.visible = true; this.rays.rotation.z += dt * .8; this.rays.children.forEach(r => { r.material.opacity = out * .24; });
+    this.rings.forEach((r, i) => { const u = (g - i * .62) / .95; r.material.opacity = u > 0 && u < 1 ? (1 - u) * .9 : 0; r.scale.setScalar(.4 + Math.max(0, u) * 3.4); }); L.f = Math.max(0, L.f - dt * 2.6); this.flash.material.opacity = L.f * .6;
+    if (Math.random() < dt * 22) this.fx.emit(P.set((Math.random() - .5) * 1.4, .1, (Math.random() - .5) * .8), { n: 2, colors: [0xffd65c, 0xffffff], speed: .6, up: 4, size: .08, life: 1, grav: 2.4 });
+    if (g >= 3.2) this.endGacha();
+  }
   beat(k, b) { if (this.onBeat) this.onBeat(k, b); }
   land(m) {
     const b = m.best, hex = TIER_HEX[b], L = this.met[0]; this.setBg(['mint', 'blue', 'dream', 'gold'][b]); L.s.material.opacity = L.c.material.opacity = 0;
@@ -161,6 +173,7 @@ export class ShowScene {
       if (this.fall) this.fallTick(dt);
       else if (this.hop != null) { this.hop += dt; const k = this.hop / .46; if (k >= 1) { this.hop = null; this.actor.root.position.y = 0; this.burst.emit(P.set(0, .05, .2), { n: 8, colors: [0xffffff, 0xfff0c8], speed: 1.1, up: .9, size: .08, life: .45, grav: 2 }); } else this.actor.root.position.y = Math.sin(k * Math.PI) * .34; }   // 넘어올 때 폴짝 뛰어 들어와요
       else if (o.cycle && !m && this.mode === 'show') { this.ct += dt; if (this.ct > 2.6) { this.ct = 0; this.ci = (this.ci + 1) % o.cycle.length; this.actor.play(o.cycle[this.ci]); } }   // 뽑기마다 정해진 동작을 차례로 보여 줘요
+      if (this.lv) this.lvTick(dt);
       this.actor.update(dt); }
     this.stars.rotation.y = Math.sin(t * .2) * .1; this.stars.position.y = Math.sin(t * .7) * .06; this.burst.update(dt); this.fx.update(dt);
     const g = this.gm, sh = g ? g.shake : 0; this.zm = damp(this.zm, g && g.landed && g.best === 3 ? .86 : g && !g.landed && !g.many ? 1.12 : 1, 3, dt);

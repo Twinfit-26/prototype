@@ -169,7 +169,9 @@ export function lights(scene, { sun = 0xfff1d6, sunI = 2.6, sky = 0xcfe8ff, grou
 }
 
 /* ---------- 엔진 ---------- */
-export const eng = { r: null, cur: null, w: 1, h: 1, on: true, t: 0, after: null, ok: true };
+export const eng = { r: null, cur: null, w: 1, h: 1, on: true, t: 0, after: null, ok: true, hold: 0 };
+/* 타격 순간 멈춤: s초 동안 장면만 아주 느려져요 (화면 위 숫자와 시간은 그대로 흘러요) */
+export const hitStop = s => { eng.hold = Math.max(eng.hold, s); };
 export function initEngine(canvas) {
   try { eng.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { eng.ok = false; return false; }
@@ -183,10 +185,10 @@ export function initEngine(canvas) {
     requestAnimationFrame(tick);
     const raw = (now - last) / 1000; last = now;
     if (!eng.cur || !eng.on) return;
-    const dt = Math.min(.05, raw); eng.t += dt;
+    const dt = Math.min(.05, raw), sd = eng.hold > 0 ? dt * .06 : dt; eng.hold = Math.max(0, eng.hold - dt); eng.t += sd;
     slow = raw > .034 && raw < .3 ? slow + 1 : Math.max(0, slow - .5);
     if (slow > 90 && r.getPixelRatio() > 1) { r.setPixelRatio(Math.max(1, r.getPixelRatio() - .5)); slow = 0; fit(); }   // 느린 기기에서는 해상도를 낮춰요
-    eng.cur.update(dt, eng.t); r.render(eng.cur.scene, eng.cur.camera); if (eng.after) eng.after(dt);
+    eng.cur.update(sd, eng.t); r.render(eng.cur.scene, eng.cur.camera); if (eng.after) eng.after(dt);
   };
   requestAnimationFrame(tick);
   return true;
@@ -195,7 +197,7 @@ function sizeCam() { const c = eng.cur.camera; c.aspect = eng.w / eng.h; if (eng
 export function showScene(s, opt) {
   if (!eng.ok) return;
   if (eng.cur && eng.cur !== s && eng.cur.exit) eng.cur.exit();
-  eng.cur = s; eng.on = true; sizeCam(); if (s.enter) s.enter(opt || {});
+  eng.cur = s; eng.on = true; eng.hold = 0; sizeCam(); if (s.enter) s.enter(opt || {});
 }
 export function hideScene() { if (eng.cur && eng.cur.exit) eng.cur.exit(); eng.cur = null; }
 /* 3D 자리 → 화면 픽셀 */

@@ -24,8 +24,8 @@ const base = () => ({
   room: { v: 2, theme: 'wood', items: BASIC() }, owned: { phone: 1, calendar: 1 }, themes: ['wood'], foods: { kibble: 2 },
   dex: {}, guest: null, friends: [], requests: [], sent: [], blocked: [], invites: [],
   miles: {}, pulls: [], closed: {}, title: 'seed', titles: ['seed'],
-  guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, attendDays: [], calColor: {}, voice: {}, daily: daily0(), pending: [], tutorial: false,
-  set: { bgm: 60, sfx: 70, alarm: true, time: '19:00', comeback: true }, inquiries: [],
+  guideDone: {}, guideGot: {}, attend: { n: 0, last: null }, attendDays: [], calColor: {}, voice: {}, daily: daily0(), pending: [], tutorial: false, ghost: null,
+  set: { bgm: 60, sfx: 70, amb: 50, voice: true, warm: true, ghost: true, alarm: true, time: '19:00', comeback: true }, inquiries: [],
 });
 
 /* 체험 계정: 명세 화면 틀에 적힌 값(Lv.7 · 코인 640 · 구름 30 · 별 5개 · 동작 18개 …)에 맞춘 상태 */
@@ -86,14 +86,14 @@ export function demoState() {
 }
 
 export let S = null;
-/* 목업 전용 스위치 (저장하지 않아요): 오프라인 · 카메라 인식 실패 · 날씨 */
-export const MOCK = { offline: false, camFail: false, weather: 'clear', night: null, quick: false };
+/* 목업 전용 스위치 (저장하지 않아요): 오프라인 · 카메라 인식 실패 · 날씨 · 심박수(null = 끔) */
+export const MOCK = { offline: false, camFail: false, weather: 'clear', night: null, quick: false, hr: null };
 const subs = new Set();
 export const onState = f => { subs.add(f); return () => subs.delete(f); };
 export function save() { try { if (S) localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 저장 공간이 없으면 이번 방문 동안만 유지해요 */ } subs.forEach(f => f()); }
-export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; fixRoom(); fixBody(); fixAttend(); fixToys(); roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
+export function load() { try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j && j.v === 1) { S = { ...base(), ...j }; S.set = { ...base().set, ...j.set }; fixRoom(); fixBody(); fixAttend(); fixToys(); roll(); return true; } } catch (e) { /* 깨진 저장값은 버려요 */ } return false; }
 export function startDemo() { S = demoState(); save(); }
-export function startNew(info) { S = { ...base(), ...info }; S.startW = info.weights[0].kg; save(); }
+export function startNew(info) { S = { ...base(), ...info }; S.set = { ...base().set, ...info.set }; S.startW = info.weights[0].kg; save(); }
 export function wipe() { S = null; try { localStorage.removeItem(KEY); } catch (e) { /* 무시 */ } }
 /* 날짜가 바뀌면 하루 값(입장 횟수 · 일일 퀘스트 · 광고)을 새로 시작해요 */
 export function roll() { if (S && S.daily.date !== dkey()) { S.daily = daily0(); S.full = Math.max(5, S.full - 12); } }
@@ -163,7 +163,7 @@ export function finish(res) {
   if (MOCK.offline) { S.pending.push({ coin: r.coin, exp: r.exp, bond: r.bond }); r.lvUp = 0; } else settle(r);
   save(); return r;
 }
-export function settlePending() { const n = S.pending.length; if (!n) return null; const sum = { coin: 0, exp: 0, bond: 0 }; S.pending.forEach(p => { sum.coin += p.coin; sum.exp += p.exp; sum.bond += p.bond; }); S.pending = []; settle(sum); save(); return { n, ...sum }; }
+export function settlePending() { const n = S.pending.length; if (!n) return null; const sum = { coin: 0, exp: 0, bond: 0 }; S.pending.forEach(p => { sum.coin += p.coin; sum.exp += p.exp; sum.bond += p.bond; }); S.pending = []; settle(sum); save(); return { n, lv: sum.lvUp, ...sum }; }
 export function giveTitle(id) { if (S.titles.includes(id)) return null; S.titles.push(id); return TITLES.find(t => t.id === id).name; }
 
 /* ---------- 퀘스트 · 출석 ---------- */
@@ -173,7 +173,7 @@ export const attendedToday = () => S.attend.last === dkey();
 export function attend() { if (attendedToday()) return null; const i = S.attend.n % 7, r = ATTEND[i]; S.attend.n++; S.attend.last = dkey(); if (!S.attendDays.includes(dkey())) S.attendDays.push(dkey()); if (r.coin) S.coin += r.coin; if (r.cloud) S.cloud += r.cloud; if (r.saver) S.saver = Math.min(3, S.saver + r.saver); if (r.food) S.foods[r.food] = (S.foods[r.food] || 0) + 1; save(); return r; }
 export const rewardText = r => [r.coin && `코인 ${r.coin}`, r.cloud && `구름담요 ${r.cloud}`, r.food && `${FOOD[r.food].name} 1개`, r.saver && '보호권 1개', r.exp && `경험치 ${r.exp}`].filter(Boolean).join(' · ');
 export function readyRewards() { const a = []; if (!attendedToday()) a.push({ t: 'attend', name: '출석 도장' }); DAILY.forEach(q => questState(q) === 'ready' && a.push({ t: 'daily', q, name: q.name })); GUIDE.forEach(q => questState(q, true) === 'ready' && a.push({ t: 'guide', q, name: q.name })); return a; }
-export function claimAll() { const sum = { coin: 0, cloud: 0, exp: 0, n: 0 }; readyRewards().forEach(r => { const g = r.t === 'attend' ? attend() : claimQuest(r.q, r.t === 'guide'); if (g) { sum.n++; sum.coin += g.coin || 0; sum.cloud += g.cloud || 0; sum.exp += g.exp || 0; } }); return sum; }
+export function claimAll() { const sum = { coin: 0, cloud: 0, exp: 0, lv: 0, n: 0 }; readyRewards().forEach(r => { const g = r.t === 'attend' ? attend() : claimQuest(r.q, r.t === 'guide'); if (g) { sum.n++; sum.coin += g.coin || 0; sum.cloud += g.cloud || 0; sum.exp += g.exp || 0; sum.lv += g.lv || 0; } }); return sum; }
 
 /* ---------- 뽑기 · 마일리지 (한 번에 처리) ---------- */
 function roll100(list) { const ks = Object.keys(RARITY).filter(k => list.some(x => x.rarity === k)), tot = ks.reduce((a, k) => a + RARITY[k].rate, 0); let r = Math.random() * tot; for (const k of ks) { r -= RARITY[k].rate; if (r <= 0) return list.filter(x => x.rarity === k); } return list; }

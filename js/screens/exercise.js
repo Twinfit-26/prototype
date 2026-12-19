@@ -1,5 +1,5 @@
 /* 하단 메뉴 「운동」: S-02 스토리 · S-03 도전 · S-04 미니게임 */
-import { $, $$, bar, clearHist, cur, cur_, walkFade, draw, esc, fmt, go, head, ic, modal, needMoney, on, price, redrawSheet, screen, seg, sheet, stars, th, toast, wallet } from '../ui.js';
+import { $, $$, bar, clearHist, cur, cur_, walkFade, draw, esc, fmt, go, head, ic, modal, needMoney, on, price, redrawSheet, screen, seg, sheet, stars, sw, th, toast, wallet } from '../ui.js';
 import { S, MOCK, entriesLeft, nowStage, pay, save, stageOpen, totalStars, weekRange } from '../state.js';
 import { CHALLENGES, CHAPTERS, GLOBAL_RANK, MOVE, MOVES, MOVE_PRICE, STAGE, STAGES, STAR_REWARD, STORY_FREE, AD_STORY_MAX } from '../data.js';
 import { T, eng, showScene } from '../three/core.js';
@@ -57,11 +57,11 @@ screen('challenge', {
     const C = CHALLENGES[ck], n = S.challenge[ck + 'Step'], i = CH.indexOf(ck), o = CHALLENGES[CH[1 - i]], nx = C.steps[n];
     return `<div class="g-top">${head('운동')}${exSeg('challenge')}<div class="ch-hd"><p class="week">${ic('clock')}이번 주 종목 <b>${weekRange()}</b></p><button class="ch-rk" data-a="ch-rank" aria-label="${C.name} 순위 보기">${ic('medal')}<span>순위</span></button></div><div class="g-name"><h3>${C.name}</h3><p>${C.sub}</p><div class="g-dots" role="img" aria-label="종목 2개 중 ${i + 1}번째">${CH.map(k => `<i class="${k === ck ? 'on' : ''}"></i>`).join('')}</div></div></div>
     <button class="g-arr l" data-a="ch-nav" data-v="-1" aria-label="이전 종목: ${o.name}">${ic('back')}</button><button class="g-arr r" data-a="ch-nav" data-v="1" aria-label="다음 종목: ${o.name}">${ic('next')}</button>
-    <section class="g-bot ch-bot ${ck}"><div class="row sb"><span class="row ch-my">${ic('flag')}내 최고 기록</span><b class="num ch-best">${val(ck, S.challenge[ck])}</b></div><div class="ch-st">${C.steps.map((s, j) => `<i class="${j < n ? 'on' : j === n ? 'nx' : ''}">${j < n ? ic('check') : ''}<b>${s}${C.unit}</b><small>${cur('coin', 's')}${C.reward[j]}</small></i>`).join('')}</div><p class="tiny">${nx != null ? `다음 목표 <b>${nx}${C.unit}${ck === 'race' ? ' 안에 들어오기' : ' 넘기기'}</b> · 이루면 코인 ${C.reward[n]}` : '이번 주 목표를 모두 이뤘어요! 최고 기록에 계속 도전해 보세요.'}</p><button class="btn big wide ${ck === 'race' ? 'blue' : ''}" data-a="ch-go" data-v="${ck}">도전하기</button></section>`;
+    <section class="g-bot ch-bot ${ck}"><div class="row sb"><span class="row ch-my">${ic('flag')}내 최고 기록</span><b class="num ch-best">${val(ck, S.challenge[ck])}</b></div><div class="ch-st">${C.steps.map((s, j) => `<i class="${j < n ? 'on' : j === n ? 'nx' : ''}">${j < n ? ic('check') : ''}<b>${s}${C.unit}</b><small>${cur('coin', 's')}${C.reward[j]}</small></i>`).join('')}</div><p class="tiny">${nx != null ? `다음 목표 <b>${nx}${C.unit}${ck === 'race' ? ' 안에 들어오기' : ' 넘기기'}</b> · 이루면 코인 ${C.reward[n]}` : '이번 주 목표를 모두 이뤘어요! 최고 기록에 계속 도전해 보세요.'}</p>${ck === 'race' ? `<div class="row sb ch-gh"><span>지난 내 기록과 달리기</span>${sw(S.set.ghost, 'ch-ghost', '지난 내 기록과 달리기')}</div>` : ''}<button class="btn big wide ${ck === 'race' ? 'blue' : ''}" data-a="ch-go" data-v="${ck}">도전하기</button></section>`;
   },
   init(p) { if (p.k) ck = p.k; this.rank = !!p.rank; }, enter() { setMood('home'); chStage(); }, mount(p, first) { if (first && this.rank) { this.rank = false; openRank(); } },
 });
-on({ 'ch-go': v => startChallenge(v), 'ch-nav': v => { ck = CH[(CH.indexOf(ck) + +v + 2) % 2]; chStage(+v); sfx('tap'); draw(); }, 'ch-rank': openRank, 'ch-rk': v => { rk = v; redrawSheet(); } });
+on({ 'ch-ghost': () => { S.set.ghost = !S.set.ghost; save(); draw(); }, 'ch-go': v => startChallenge(v), 'ch-nav': v => { ck = CH[(CH.indexOf(ck) + +v + 2) % 2]; chStage(+v); sfx('tap'); draw(); }, 'ch-rank': openRank, 'ch-rk': v => { rk = v; redrawSheet(); } });
 
 /* ---------- S-04 미니게임: 동작 고르기 ---------- */
 const openAt = id => { const s = STAGES.find(x => x.open.includes(id)); return s ? s.id : null; };
