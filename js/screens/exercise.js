@@ -1,5 +1,5 @@
 /* 하단 메뉴 「운동」과 집 문 밖 중간 공간: S-02 스토리 · S-03 도전 · S-04 미니게임 */
-import { $, $$, bar, clearHist, cur, cur_, walkFade, draw, esc, fmt, go, head, ic, modal, needMoney, on, price, redrawSheet, screen, seg, sheet, stars, sw, th, toast, wallet } from '../ui.js';
+import { $, $$, bar, clearHist, cur, cur_, walkFade, draw, esc, go, head, here, ic, modal, needMoney, on, price, redrawSheet, screen, seg, sheet, stars, sw, th, toast, wallet } from '../ui.js';
 import { S, MOCK, entriesLeft, nowStage, pay, save, stageOpen, totalStars, weekRange } from '../state.js';
 import { CHALLENGES, CHAPTERS, GLOBAL_RANK, MOVE, MOVES, MOVE_PRICE, STAGE, STAGES, STAR_REWARD, STORY_FREE } from '../data.js';
 import { T, eng, showScene } from '../three/core.js';
@@ -11,27 +11,27 @@ import { setMood, sfx } from '../audio.js';
 
 export const exSeg = v => seg(v, [['story', '스토리'], ['challenge', '도전'], ['mini', '미니게임']], 'tab');
 
-/* ---------- 운동 광장: 집 문을 나서면 나와요. 카메라가 동물을 따라다니고, 입구(건물 · 이름표)를 누르면 걸어가서 들어가요 ---------- */
+/* ---------- 광장: 집 문을 나서면 나와요. 카메라가 동물을 따라다니고, 입구(건물 · 말풍선)를 누르면 걸어가서 들어가요 ---------- */
 let goT = 0; const V3 = new T.Vector3();
-const HUBS = [['story', 'flag', '스토리', () => `${nowStage().id} 도전 중`], ['challenge', 'swords', '도전 경기장', () => `최고 ${val('race', S.challenge.race)}`], ['mini', 'dumbbell', '미니게임', () => `동작 ${S.moves.length}개`], ['home', 'home', '집으로', () => '']];
+const HUBS = [['story', 'flag', '스토리'], ['challenge', 'swords', '도전 경기장'], ['mini', 'dumbbell', '미니게임'], ['gacha', 'bag', '상점'], ['home', 'home', '집으로']];
 screen('hub', {
-  code: 'S-02', title: '운동 광장', over: true, tab: 'ex', cls: 'story hub',
-  html: () => `<div class="map-l" id="hubl">${HUBS.map(([id, i, n, f]) => `<button class="pad3 hub3 ${id}" data-a="hub-go" data-v="${id}" aria-label="${n}${id === 'home' ? ' 들어가기' : '로 걸어가기'}"><b>${ic(i)}${n}</b>${f() ? `<span>${f()}</span>` : ''}</button>`).join('')}</div>
-    <header class="st-top"><div class="top"><h2>운동 광장</h2>${wallet()}</div></header><p class="hub-wait" id="hubw" hidden>광장을 불러오는 중…</p>`,
-  enter() { setMood('home'); const H = scenes.hub; H.onPlace = hubGo; H.onFloor = () => sfx('tap'); showScene(H, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight(), from: cur_.from }); eng.after = hubPlace; hubPlace(); },
-  mount() { hubPlace(); }, leave() { eng.after = null; clearTimeout(goT); goT = 0; walkFade(false); },
+  code: 'S-02', title: '광장', over: true, tab: 'home', cls: 'story hub',
+  html: () => `<div class="map-l" id="hubl">${HUBS.map(([id, i, n]) => `<button class="pad3 hub3 ${id}" data-a="hub-go" data-v="${id}" aria-label="${id === 'home' ? '집으로 들어가기' : `${n} 들어가기`}" hidden><b>${ic(i)}${n}</b></button>`).join('')}</div>
+    <header class="st-top"><div class="top"><h2>광장</h2>${wallet()}</div></header><p class="hub-wait" id="hubw" hidden>광장을 불러오는 중…</p>`,
+  enter() { setMood('home'); here.id = 'hub'; const H = scenes.hub; H.onPlace = hubGo; H.onFloor = () => sfx('tap'); showScene(H, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight(), from: cur_.from, at: here.at }); eng.after = hubPlace; hubPlace(); },
+  mount() { hubPlace(); }, leave() { const p = scenes.hub.pos; here.at = { x: p.x, z: p.z }; eng.after = null; clearTimeout(goT); goT = 0; walkFade(false); },
 });
-/* 이름표: 건물이 보이면 그 위에, 화면 밖이면 그쪽 가장자리에 붙어서 방향을 알려 줘요 */
+/* 말풍선: 동물이 그 입구 가까이에 갔을 때만 건물 위에 떠요. 광장 모델을 못 불러왔을 때만 모두 띄워서 들어갈 수 있게 해요 */
 function hubPlace() {
-  const H = scenes.hub; if (eng.cur !== H) return; const L = $$('#hubl [data-v]').map(e => ({ e, ...H.mark(e.dataset.v, eng.w, eng.h) })), w = $('#hubw');
-  for (const s of ['l', 'r']) { let y = 0; for (const q of L.filter(q => q.side === s).sort((a, b) => a.y - b.y)) { if (y && q.y < y + 58) q.y = y + 58; y = q.y; } }
-  for (const { e, x, y, side } of L) { const c = `pad3 hub3 ${e.dataset.v}${side ? ' off ' + side : ''}`; if (e.className !== c) e.className = c; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${side === 'l' ? 0 : side === 'r' ? -100 : -50}%, -50%)`; }
-  if (w) { w.hidden = H.state === 'ok'; if (H.state === 'fail') w.textContent = '광장 모습을 불러오지 못했어요. 이름표를 누르면 그대로 들어갈 수 있어요.'; }
+  const H = scenes.hub; if (eng.cur !== H) return; const all = H.state === 'fail', L = $$('#hubl [data-v]').map(e => ({ e, on: H.near(e.dataset.v) || all, ...H.mark(e.dataset.v, eng.w, eng.h) })), w = $('#hubw');
+  if (all) for (const s of ['l', 'r']) { let y = 0; for (const q of L.filter(q => q.side === s).sort((a, b) => a.y - b.y)) { if (y && q.y < y + 58) q.y = y + 58; y = q.y; } }
+  for (const { e, on, x, y, side } of L) { e.hidden = !on || !all && !!side; if (e.hidden) continue; const c = `pad3 hub3 ${e.dataset.v}${side ? ' off ' + side : ''}`; if (e.className !== c) e.className = c; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${side === 'l' ? 0 : side === 'r' ? -100 : -50}%, -50%)`; }
+  if (w) { w.hidden = H.state === 'ok'; if (H.state === 'fail') w.textContent = '광장 모습을 불러오지 못했어요. 말풍선을 누르면 그대로 들어갈 수 있어요.'; }
 }
-/* 입구에 닿으면 화면이 밝아지며 넘어가요. 집이면 홈에서 들어오는 장면이 이어져요 */
-function hubEnter(id) { walkFade(true); goT = setTimeout(() => { goT = 0; if (cur_.id !== 'hub') return; if (id === 'home') { clearHist(); go('home', { arrive: 1 }); } else go(id); }, 380); }
+/* 입구에 닿으면 화면이 밝아지며 넘어가요. 집이면 광장 화면 그대로 홈에서 들어오는 장면이 이어져요 */
+function hubEnter(id) { if (id === 'home' && scenes.hub.state === 'ok' && !matchMedia('(prefers-reduced-motion: reduce)').matches) { clearHist(); go('home', { arrive: 1 }); return; } walkFade(true); goT = setTimeout(() => { goT = 0; if (cur_.id !== 'hub') return; if (id === 'home') { clearHist(); go('home', { arrive: 1 }); } else go(id); }, 380); }
 /* 걷는 중에 한 번 더 누르면 바로 들어가요 */
-function hubGo(v) { const H = scenes.hub; if (goT) return; if (H.place === v && H.then) { H.then = null; hubEnter(v); return; } sfx('jump'); H.walkPlace(v, () => hubEnter(v)); }
+export function hubGo(v) { const H = scenes.hub; if (goT) return; if (H.place === v && H.then) { H.then = null; hubEnter(v); return; } sfx('jump'); H.walkPlace(v, () => hubEnter(v)); }
 on({ 'hub-go': hubGo });
 /* 광장 화면 위의 손가락: 누르면 걷기 · 끌면 둘러보기 */
 export const hubPointer = { down: (x, y) => { if (!goT) scenes.hub.down(x, y, eng.w, eng.h); }, move: (x, y) => scenes.hub.move(x, y), up: c => scenes.hub.up(c) };

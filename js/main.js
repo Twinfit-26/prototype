@@ -1,5 +1,5 @@
 /* 부팅 · 손가락과 키보드 · 목업 안내판 */
-import { $, SC, back, clearHist, cur_, draw, go, ic, initEvents, modal, on, onGo, sheet, closeSheet, sw, tabbar, toast } from './ui.js';
+import { $, SC, back, clearHist, cur_, draw, go, here, ic, initEvents, modal, on, onGo, run, sheet, closeSheet, sw, tabbar, toast } from './ui.js';
 import { S, MOCK, load, save, settlePending, skipRest, startDemo, touch, wipe } from './state.js';
 import { eng, initEngine } from './three/core.js';
 import { loadCat, loadToys, TOYS } from './three/actors.js';
@@ -10,7 +10,6 @@ import { setAmb, unlock } from './audio.js';
 import { hrInfo } from './heart.js';
 import { ON } from './features.js';
 import { levelUp } from './levelup.js';
-import { THEME } from './data.js';
 import './screens/start.js';
 import { inPlay, playKey, playPointer, startStage } from './screens/play.js';
 import { roomPointer } from './screens/home.js';
@@ -20,10 +19,11 @@ import './screens/friends.js';
 import { showPointer } from './screens/shop.js';
 import './screens/settings.js';
 
-on({ tab: v => { if (!S && v !== 'title') return; closeSheet(); if (cur_.id === v) { draw(true); return; } if (['home', 'story', 'workout', 'multi', 'gacha'].includes(v)) clearHist(); go(v); }, back: () => back() });
+/* 아래 홈 버튼: 있던 곳(집 · 광장)으로 가요. 이미 광장이면 집으로 걸어가요 */
+on({ 'home-tab': () => { if (!S) return; if (cur_.id === 'hub') { closeSheet(); exercise.hubGo('home'); } else run('tab', here.id); }, tab: v => { if (!S && v !== 'title') return; closeSheet(); if (cur_.id === v) { draw(true); return; } if (['home', 'hub', 'story', 'workout', 'multi', 'gacha'].includes(v)) clearHist(); go(v); }, back: () => back() });
 
 /* ---------- 목업 안내판: PC는 왼쪽, 휴대폰은 '목업' 손잡이 ---------- */
-const JUMP = [['home', 'S-01', '홈'], ['hub', 'S-02', '운동 광장'], ['story', 'S-02', '스토리'], ['challenge', 'S-03', '도전'], ['mini', 'S-04', '미니게임'], ['body', 'S-05', '몸 변화'], ['workout', 'S-06', '기록 달력'], ['journal', 'S-07', '회고록'], ['multi', 'S-08', '멀티플레이'], ['friends', 'S-09', '친구 관리'], ['rank', 'S-10', '주간 랭킹'], ['gacha', 'S-11', '뽑기'], ['interior', 'S-12', '교환소'], ['chars', 'S-13', '캐릭터'], ['quest', 'S-14', '퀘스트·출석'], ['settings', 'S-15', '내 정보'], ['result', 'S-16', '운동 결과'], ['signup', 'S-17', '회원가입'], ['play', 'S-18', '운동 중'], ['lobby', 'S-19', '대기방']];
+const JUMP = [['home', 'S-01', '홈'], ['hub', 'S-02', '광장'], ['story', 'S-02', '스토리'], ['challenge', 'S-03', '도전'], ['mini', 'S-04', '미니게임'], ['body', 'S-05', '몸 변화'], ['workout', 'S-06', '기록 달력'], ['journal', 'S-07', '회고록'], ['multi', 'S-08', '멀티플레이'], ['friends', 'S-09', '친구 관리'], ['rank', 'S-10', '주간 랭킹'], ['gacha', 'S-11', '뽑기'], ['interior', 'S-12', '교환소'], ['chars', 'S-13', '캐릭터'], ['quest', 'S-14', '퀘스트·출석'], ['settings', 'S-15', '내 정보'], ['result', 'S-16', '운동 결과'], ['signup', 'S-17', '회원가입'], ['play', 'S-18', '운동 중'], ['lobby', 'S-19', '대기방']];
 const tools = () => `<h2 class="side-t">화면 바로가기</h2><div class="jump">${JUMP.map(([v, c, n]) => `<button data-a="jump" data-v="${v}" class="${cur_.id === v ? 'on' : ''}"><small>${c}</small>${n}</button>`).join('')}</div>
   <h2 class="side-t">상황 바꿔 보기</h2><div class="list mocks">${[['offline', '인터넷 끊김', '보상을 보관했다가 연결되면 정산'], ['camFail', '카메라 인식 실패', '운동을 시작할 수 없는 화면'], ['quick', '준비 화면 건너뛰기', '안전 안내와 카메라 확인 생략']].map(([k, n, s]) => `<div class="li"><div class="grow"><b>${n}</b><span class="tiny">${s}</span></div>${sw(MOCK[k], 'mk-' + k, n)}</div>`).join('')}<div class="li"><div class="grow"><b>바깥 날씨</b></div><div class="mini-seg">${[['clear', '맑음'], ['rain', '비'], ['snow', '눈']].map(([v, n]) => `<button class="${MOCK.weather === v ? 'on' : ''}" data-a="mk-weather" data-v="${v}">${n}</button>`).join('')}</div></div><div class="li"><div class="grow"><b>낮 · 밤</b></div><div class="mini-seg">${[['day', '낮'], ['night', '밤']].map(([v, n]) => `<button class="${isNight() === (v === 'night') ? 'on' : ''}" data-a="mk-time" data-v="${v}">${n}</button>`).join('')}</div></div>${ON.heart ? `<div class="li"><div class="grow"><b>심박수 흉내</b><span class="tiny">워치 대신 막대로 바꿔요. 달리는 속도가 달라져요</span></div>${sw(MOCK.hr != null, 'mk-hr', '심박수 흉내')}</div>` : ''}${MOCK.hr == null ? '' : `<label class="vol hr-r"><span data-hr-n>${hrInfo(MOCK.hr).name}</span><input type="range" min="70" max="200" value="${MOCK.hr}" data-hr aria-label="심박수"><b class="num">${MOCK.hr}</b></label>`}</div>
   <div class="side-btns"><button class="btn sm white" data-a="mk-demo">체험 데이터로 되돌리기</button><button class="btn sm white" data-a="mk-rest">앱을 끈 지 4시간 지난 것처럼</button><button class="btn sm white" data-a="mk-new">처음부터 시작하기</button></div>`;
@@ -50,12 +50,12 @@ document.addEventListener('input', e => { const i = e.target; if (!i.matches || 
 /* 환경 소리: 지금 보이는 풍경(방 창밖 · 운동 지도 · 달리는 곳)에 맞춰요 */
 function ambience() {
   const c = eng.cur, id = cur_.id; if (!S || !c) { setAmb(null); return; } const sky = { weather: MOCK.weather, night: isNight() };
-  if (['home', 'visit', 'lobby'].includes(id) && c.o && THEME[c.o.theme]) setAmb({ out: THEME[c.o.theme].out, ...sky, lv: .75 });
+  if (['home', 'visit', 'lobby'].includes(id) && c.o) setAmb({ out: 'forest', weather: sky.weather, night: sky.night || c.o.theme === 'night', lv: .75 });   // 창밖이 광장이라 광장과 같은 소리예요
   else if (id === 'story' || id === 'hub') setAmb({ out: 'forest', ...sky, lv: 1 });
   else if (id === 'play' && c.themeId) setAmb({ out: c.themeId, weather: 'clear', night: false, lv: .7 });
   else setAmb(null);
 }
-/* 시작한 뒤에는 운동 광장 모델(hub.glb)도 뒤에서 미리 받아 둬요 */
+/* 시작한 뒤에는 광장 모델(hub.glb)도 뒤에서 미리 받아 둬요 */
 async function boot() {
   setInterval(ambience, 600);
   /* 앱을 쓰고 있는 시각을 남겨요 (준비 운동을 다시 할지 정할 때 써요). 앱을 끝내고 첫 화면에 있을 때는 멈춰요 */
@@ -67,7 +67,7 @@ async function boot() {
   /* 다른 동물 모델은 뒤에서 받아요. 6초 안에 오면 기다렸다 시작하고, 늦으면 먼저 시작해요(그때까지는 도형 모델) */
   b.style.width = '65%'; await Promise.race([loadToys().then(() => forgetThumbs(k => /^[ab]:/.test(k) && k.split(':')[1] !== 'cat' && !!TOYS[k.split(':')[1]])), new Promise(r => setTimeout(r, 6000))]);
   b.style.width = '85%'; if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load('20px Jua', '트윈핏'), new Promise(r => setTimeout(r, 1500))]).catch(() => {});
-  const had = load(), h = location.hash.slice(1); go(had && SC[h] && !SC[h].noHist && !['visit'].includes(h) ? h : had ? 'home' : 'title'); b.style.width = '100%'; setTimeout(() => $('#boot').classList.add('off'), 180); setTimeout(() => hub3.loadHub && hub3.loadHub().catch(() => {}), 1500); setTimeout(() => $('#boot').remove(), 700);
+  const had = load(), h = location.hash.slice(1); go(had && SC[h] && !SC[h].noHist && !['visit', 'hub'].includes(h) ? h : had ? 'home' : 'title'); b.style.width = '100%'; setTimeout(() => $('#boot').classList.add('off'), 180); setTimeout(() => hub3.loadHub && hub3.loadHub().catch(() => {}), 1500); setTimeout(() => $('#boot').remove(), 700);
 }
 /* 원격 기능은 켜 두었을 때만 파일을 불러와요 */
 async function loadRemote() { for (const src of ['js/lib/qrcode.js', 'js/lib/jsQR.js']) await new Promise(ok => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = ok; document.head.append(s); }); await import('./remote/screens.js?v=18'); }

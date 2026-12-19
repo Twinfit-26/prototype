@@ -1,6 +1,6 @@
 /* S-01 홈(3D 방 · 돌봄 · 꾸미기 · 손님) · 친구 방 구경 · S-14 퀘스트와 출석 */
 import { ON } from '../features.js';
-import { $, bar, back, closeModal, closeSheet, cur, draw, esc, fmt, go, head, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast, walkFade, wallet } from '../ui.js';
+import { $, bar, back, closeModal, closeSheet, cur, draw, esc, fmt, go, head, here, ic, modal, on, redrawSheet, screen, seg, sheet, tabbar, th, toast, walkFade, wallet } from '../ui.js';
 import { S, MOCK, addDays, needExp, sayAs, friendRoom, attend, attendedToday, bodyName, claimAll, claimQuest, curAnimal, dkey, feed, friendOf, markDaily, markGuide, planDays, questState, readyRewards, rewardText, save, spare } from '../state.js';
 import { ANIMAL, ATTEND, DAILY, FOODS, GUIDE, ITEM, ITEMS, SAY, THEME, THEMES, TITLES } from '../data.js';
 import { eng, showScene } from '../three/core.js';
@@ -44,7 +44,7 @@ screen('home', {
     ${care ? '' : `<div class="fab ${fab ? 'open' : ''}">${fab ? `<div class="fabs">${[...(ON.remote && S.remote ? [['remote', '원격 기능', 'link']] : []), ['today', '오늘 할 일', 'list'], ['weight', '체중', 'scale'], ['quest', '퀘스트', 'flag'], ['diary', '일기', 'pen'], ['deco', '꾸미기', 'sofa'], ['dex', '도감', 'book']].map(([v, n, i]) => `<button data-a="short" data-v="${v}"><span>${n}</span><i>${ic(i)}</i></button>`).join('')}</div>` : ''}<button class="fabb" data-a="fab" aria-expanded="${fab}" aria-label="바로가기">${ic(fab ? 'x' : 'grid')}<small>${fab ? '닫기' : '바로가기'}</small></button></div>`}`,
   init(p) { fab = care = edit = false; leaving = !!p.arrive; sel = null; say = ''; },
   enter(p) {
-    setMood('home'); const R = scenes.room, arrive = p.arrive; delete p.arrive; R.yard = () => scenes.hub;   // 한 번만 보여 줘요 (날씨를 바꾸거나 뒤로 와도 되풀이하지 않게)
+    setMood('home'); const R = scenes.room, arrive = p.arrive; delete p.arrive; here.id = 'home'; here.at = null;   // 한 번만 보여 줘요 (날씨를 바꾸거나 뒤로 와도 되풀이하지 않게)
     if (!seenGuest || Math.random() < .35) { if (!S.guest) S.guest = pickOne(GUESTS.filter(g => g !== S.animal)); seenGuest = true; }
     showScene(R, { ...me(), theme: S.room.theme, weather: MOCK.weather, night: isNight(), items: S.room.items, guest: S.guest, pose: p.welcome ? 'happy' : null });
     R.onTap = (w, a) => { if (edit) return; if (w === 'animal') { care = true; fab = false; R.react('wave', 1.4); sfx('meow'); draw(); } else if (w === 'guest') greet(); else if (w === 'door-open') { sfx('pop'); leaving = true; care = fab = false; say = ''; draw(); } else if (w === 'door-fade') walkFade(true); else if (w === 'home-in') { sfx('pop'); leaving = false; draw(); speak('다녀왔어! 역시 집이 최고야~', 4); streakFx(); } else if (SPOT_GO[w]) { sfx('good'); go(SPOT_GO[w]); } else if (w === 'use') { if (USE_SAY[a]) speak(USE_SAY[a], 5); } else if (care || fab) { care = fab = false; draw(); } };
@@ -61,8 +61,8 @@ function follow(dt) { // 말풍선과 손님 단추가 동물을 따라다녀요
   if (leaving) return; const R = scenes.room, b = $('#say'); sayT -= dt; if (sayT <= 0) { if (say) { say = ''; sayT = 5 + Math.random() * 6; } else if (!edit) speak(S.full < 25 ? SAY.hungry : SAY.idle); }
   if (b) b.hidden = !say || fab;
   if (b && say) { const p = R.headPos(), w = b.offsetWidth / 2 + 10; b.style.transform = `translate(${Math.max(w, Math.min(eng.w - w, p.x))}px, ${Math.max(186, p.y - 8)}px) translate(-50%, -100%)`; }
-  const offN = { l: 0, r: 0 };   // 화면 밖 입구는 가장자리에 차례로 세워서 서로 겹치지 않게 해요
-  for (const [id] of SPOTS) { const el = $('#sp-' + id); if (!el) continue; const q = !care && !fab && !edit && R.spot(id); el.hidden = !q; if (!q) continue; const side = q.x < 44 ? 'l' : q.x > eng.w - 44 ? 'r' : '', off = side ? ' off ' + side : ''; if (el.dataset.o !== off) { el.dataset.o = off; el.className = 'spot' + off; } el.style.transform = side ? `translate(${side === 'l' ? 40 : eng.w - 40}px, ${252 + offN[side]++ * 44}px) translate(-50%, -50%)` : `translate(${Math.max(44, Math.min(eng.w - 44, q.x))}px, ${Math.max(178, Math.min(eng.h - 150, q.y))}px) translate(-50%, -100%)`; }
+  /* 운동 · 기록 · 친구 말풍선: 동물이 그 근처에 갔을 때만 떠요 */
+  for (const [id] of SPOTS) { const el = $('#sp-' + id); if (!el) continue; const q = !care && !fab && !edit && R.spot(id); el.hidden = !q; if (q) el.style.transform = `translate(${Math.max(44, Math.min(eng.w - 44, q.x))}px, ${Math.max(178, Math.min(eng.h - 150, q.y))}px) translate(-50%, -100%)`; }
   const g = $('#gst'), q = R.guestPos(); if (g) { g.hidden = !q || care || edit; if (q) g.style.transform = `translate(${Math.max(34, q.x)}px, ${q.y - 6}px) translate(-50%, -100%)`; }
 }
 function greet() {

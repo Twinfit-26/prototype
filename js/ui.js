@@ -66,13 +66,15 @@ export function needMoney(kind) { modal({ title: kind === 'coin' ? '코인이 �
 /* ---------- 화면 이동 ---------- */
 export const SC = {}; export const cur_ = { id: null, p: {} }; const hist = [];
 export const screen = (id, o) => { SC[id] = { id, ...o }; };
+/* 지금 집에 있는지 광장에 있는지. 다른 탭에 갔다가 홈을 누르면 있던 곳으로 돌아가요 (앱을 새로 켜면 집부터) · at = 광장에서 서 있던 자리 */
+export const here = { id: 'home', at: null };
 const listeners = new Set(); export const onGo = f => listeners.add(f);
 export function go(id, p = {}, { replace = false, back = false } = {}) {
   const s = SC[id]; if (!s) return; closeSheet(); const old = SC[cur_.id]; if (old && old.leave) old.leave();
   if (!back && !replace && cur_.id && !SC[cur_.id].noHist) { hist.push({ id: cur_.id, p: cur_.p }); if (hist.length > 30) hist.shift(); }
   cur_.from = cur_.id; cur_.id = id; cur_.p = p; if (s.init) s.init(p); draw(true); listeners.forEach(f => f(s)); const h = '#' + id; if (location.hash !== h) history.replaceState(null, '', h);
 }
-export function back(def = 'home') { const h = hist.pop(); if (h && SC[h.id]) go(h.id, h.p, { back: true }); else go(def, {}, { back: true }); }
+export function back(def = 'home') { const h = hist.pop(); if (h && SC[h.id]) go(h.id, h.p, { back: true }); else go(def === 'home' ? here.id : def, {}, { back: true }); }
 /* 문을 드나들 때 화면이 밝아졌다가 다음 화면이 나타나요 */
 let fadeEl = null;
 export function walkFade(v) {
@@ -87,6 +89,6 @@ export function draw(first) {
 const TABS = [['story', '운동', 'dumbbell', 'ex'], ['workout', '기록', 'note', 'rec'], ['home', '홈', 'home', 'home'], ['multi', '친구', 'people', 'fr'], ['gacha', '상점', 'bag', 'shop']];
 export function tabbar() {
   const b = $('#tabbar'), s = SC[cur_.id]; b.hidden = !S || s.tab === undefined || s.noTab || !!(s.hideTab && s.hideTab()); if (b.hidden) return; const n = readyRewards().length, f = S.requests.length + S.invites.length;
-  b.innerHTML = TABS.map(([id, name, icon, t]) => { const mid = t === 'home', c = mid ? n : t === 'fr' ? f : 0, o = s.tab === t; return `<button class="${mid ? 'mid' : ''} ${o ? 'on' : ''}" data-a="tab" data-v="${id}" ${o ? 'aria-current="page"' : ''}><span class="tk">${ic(icon)}</span><span class="nm">${name}</span>${c ? `<span class="n" aria-label="새 소식 ${c}개">${c}</span>` : ''}</button>`; }).join('');
+  b.innerHTML = TABS.map(([id, name, icon, t]) => { const mid = t === 'home', c = mid ? n : t === 'fr' ? f : 0, o = s.tab === t; return `<button class="${mid ? 'mid' : ''} ${o ? 'on' : ''}" data-a="${mid ? 'home-tab' : 'tab'}" data-v="${id}" ${o ? 'aria-current="page"' : ''}><span class="tk">${ic(icon)}</span><span class="nm">${name}</span>${c ? `<span class="n" aria-label="새 소식 ${c}개">${c}</span>` : ''}</button>`; }).join('');
 }
 export const expLine = () => `${fmt(S.exp)} / ${fmt(needExp(S.lv))}`;

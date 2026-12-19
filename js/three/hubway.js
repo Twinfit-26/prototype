@@ -1,4 +1,4 @@
-/* 운동 광장의 땅 높이와 길찾기. 화면 없이도 시험할 수 있게 그림(hub.js)과 나눠 뒀어요 */
+/* 광장의 땅 높이와 길찾기. 화면 없이도 시험할 수 있게 그림(hub.js)과 나눠 뒀어요 */
 import { HUB } from './hubmap.js';
 
 const { bridge: B, stair: R, deck: D, cam: C } = HUB, abs = Math.abs;
@@ -13,11 +13,13 @@ export function height(x, z) {
   if (onDeck(x, z) || HUB.terr.some(p => inside(p, x, z))) return D.y + .05;
   return HUB.holes.some(p => inside(p, x, z)) ? HUB.water : .05;
 }
+/* 건물 안인지 (건물마다 돌려 놓은 각도가 있어요). m = 여유. 건물 가운데에서 옆으로 떨어진 거리를, 밖이면 -1을 돌려줘요 */
+const within = ([a, b, w, d, , r = 0], x, z, m) => { const c = Math.cos(r), s = Math.sin(r), u = abs((x - a) * c - (z - b) * s), v = abs((x - a) * s + (z - b) * c); return u < w + m && v < d + m ? u : -1; };
 /* 나무나 지붕에 가려 카메라에서 동물이 안 보이는 자리인지 */
 function hidden(x, z) {
   const y0 = height(x, z) + .75, k = (C.off[1] - .75) / C.off[2], y = d => y0 + k * d;
   for (const [a, b, r, top, bot] of HUB.tall) { const d = b - z; if (d > 0 && d < C.off[2] && abs(a - x) < r * .8 && y(d) > bot && y(d) < top) return true; }
-  for (const [a, b, w, , h] of HUB.box) { const d = b - z, q = abs(a - x); if (h && d > 0 && q < w + .1 && y(d) < h - q * .8) return true; }
+  for (const b of HUB.box) if (b[4] && abs(b[0] - x) < 4 && b[1] + 4 > z) for (let d = .4; d < C.off[2]; d += .3) { const q = within(b, x, z + d, .1); if (q >= 0 && y(d) < b[4] - q * .8) return true; }
   return HUB.disc.some(([a, b, rx], i) => { const d = b - z; return d > 0 && abs(a - x) < rx && y(d) < (i ? 3.4 : 2.8); });
 }
 /* 서 있을 수 있는 자리인지 (물 · 절벽 · 건물 · 소품에서 조금 떨어져요) */
@@ -26,7 +28,7 @@ export function open(x, z) {
   if (onBridge(x, z) || onStair(x, z)) return true;
   if (onDeck(x, z)) return !solid(.2);
   if (!inside(HUB.walk, x, z) || HUB.holes.some(p => inside(p, x, z) || edge(p, x, z) < .34) || HUB.terr.some(p => inside(p, x, z) || edge(p, x, z) < .36)) return false;
-  if (HUB.box.some(([a, b, w, d]) => abs(a - x) < w + .24 && abs(b - z) < d + .24) || HUB.disc.some(([a, b, rx, rz]) => Math.hypot((a - x) / (rx + .24), (b - z) / (rz + .24)) < 1)) return false;
+  if (HUB.box.some(b => within(b, x, z, .24) >= 0) || HUB.disc.some(([a, b, rx, rz]) => Math.hypot((a - x) / (rx + .24), (b - z) / (rz + .24)) < 1)) return false;
   return !solid(.24) && !hidden(x, z);
 }
 

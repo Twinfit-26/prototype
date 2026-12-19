@@ -34,12 +34,17 @@ const body = () => [
   () => `<div class="stack">${LEVELS.map(l => `<button class="pick ${J.level === l.id ? 'on' : ''}" data-a="j-level" data-v="${l.id}" aria-pressed="${J.level === l.id}"><b>${l.name}</b><span class="tiny">${l.sub}</span></button>`).join('')}<div class="row sb pick-row"><div><b>무릎·허리 보호</b><span class="tiny">점프를 무릎 들기로 변경</span></div><button class="sw" role="switch" aria-checked="${J.protect}" aria-label="무릎·허리 보호" data-a="j-protect"></button></div></div>`,
   () => `<div class="stack">${PLANS.map(p => `<button class="pick ${J.plan === p.n ? 'on' : ''}" data-a="j-plan" data-v="${p.n}" aria-pressed="${J.plan === p.n}"><b>${p.name}</b><span class="days">${['일', '월', '화', '수', '목', '금', '토'].map((d, i) => `<i class="${p.days.includes(i) ? 'on' : ''}">${d}</i>`).join('')}</span></button>`).join('')}</div>`,
 ][J.step]();
+const typing = () => J.step < 3, joinView = () => typing() ? [.68, 5.6] : [.43, 5.6];
 screen('signup', {
   code: 'S-17', title: '회원가입', over: true, noHist: true,
-  html: () => `<div class="join-top"><div class="row"><button class="back" data-a="j-prev" aria-label="이전">${ic('back')}</button><div class="grow"><div class="bar"><i style="width:${(J.step + 1) * 20}%"></i></div></div><b class="num">${J.step + 1} / 5</b></div><div class="bubble big"><b>${STEP[J.step].q}</b><span>${STEP[J.step].s}</span></div></div>
-    <form class="join-bot" id="jf"><div class="jb">${body()}</div><p class="err" role="alert">${J.err}</p><button class="btn big wide" type="submit">${J.step === 4 ? '헬냥이 만나기' : '다음'}</button></form>`,
-  enter() { setMood('home'); showScene(scenes.show, { animal: 'cat', skin: 'basic', pose: 'wave', bg: 'mint', view: [.43, 5.6], auto: true }); },
-  mount() { $('#jf').onsubmit = e => { e.preventDefault(); next(); }; const i = $('#jf input'); if (i && matchMedia('(min-width:900px)').matches) i.focus(); if (eng.cur === scenes.show && scenes.show.actor) scenes.show.actor.play(STEP[J.step].pose); },
+  /* 글자를 쓰는 단계(이름 · 나이 · 키와 체중)는 자판에 가리지 않게 입력칸과 버튼까지 모두 위쪽 말풍선 안에 둬요 */
+  html: () => {
+    const s = STEP[J.step], ask = `<b>${s.q}</b><span>${s.s}</span>`, form = `<div class="jb">${body()}</div><p class="err" role="alert">${J.err}</p><button class="btn big wide" type="submit">${J.step === 4 ? '헬냥이 만나기' : '다음'}</button>`;
+    const top = `<div class="row"><button class="back" data-a="j-prev" aria-label="이전">${ic('back')}</button><div class="grow"><div class="bar"><i style="width:${(J.step + 1) * 20}%"></i></div></div><b class="num">${J.step + 1} / 5</b></div>`;
+    return typing() ? `<div class="join-top">${top}<form class="bubble big ask" id="jf">${ask}${form}</form></div>` : `<div class="join-top">${top}<div class="bubble big">${ask}</div></div><form class="join-bot" id="jf">${form}</form>`;
+  },
+  enter() { setMood('home'); showScene(scenes.show, { animal: 'cat', skin: 'basic', pose: 'wave', bg: 'mint', view: joinView(), auto: true }); },
+  mount() { $('#jf').onsubmit = e => { e.preventDefault(); next(); }; const i = $('#jf input'); if (i && matchMedia('(min-width:900px)').matches) i.focus(); if (eng.cur === scenes.show && scenes.show.actor) { scenes.show.o.view = joinView(); scenes.show.actor.play(STEP[J.step].pose); } },
 });
 function keep() { const g = id => { const i = $('#' + id); return i ? i.value.trim() : null; }; if (J.step === 0) J.name = g('j-name'); if (J.step === 1) J.age = g('j-age'); if (J.step === 2) { J.height = g('j-h'); J.kg = g('j-w'); } }
 function next() {

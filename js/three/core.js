@@ -12,12 +12,18 @@ T.ShaderChunk.project_vertex = T.ShaderChunk.project_vertex.replace(
     cwP = instanceMatrix * cwP;
   #endif
   cwP = modelMatrix * cwP;
-  float cwD = max( 0.0, cameraPosition.z - cwP.z - 6.0 );
+  #ifdef CURVE_VIEW
+    vec2 cwB = normalize( vec2( viewMatrix[0][2], viewMatrix[2][2] ) );
+    float cwD = max( 0.0, dot( cameraPosition.xz - cwP.xz, cwB ) - 6.0 );
+  #else
+    float cwD = max( 0.0, cameraPosition.z - cwP.z - 6.0 );
+  #endif
   mvPosition.xyz += ( viewMatrix * vec4( 0.0, - WORLD_CURVE * cwD * cwD, 0.0, 0.0 ) ).xyz;
 #endif
 gl_Position = projectionMatrix * mvPosition;`);
 export const CURVE = '0.0026';
-export const curved = m => { m.defines = { ...(m.defines || {}), WORLD_CURVE: CURVE }; return m; };
+/* any = 카메라가 어느 쪽을 보든 보는 방향으로 휘어요 (광장은 집 창문으로 옆에서도 보여서 써요) */
+export const curved = (m, any) => { m.defines = { ...(m.defines || {}), WORLD_CURVE: CURVE, ...(any ? { CURVE_VIEW: 1 } : {}) }; return m; };
 
 /* ---------- 재질 ---------- */
 const matCache = {};
@@ -189,7 +195,10 @@ export function initEngine(canvas) {
     slow = raw > .034 && raw < .3 ? slow + 1 : Math.max(0, slow - .5);
     if (slow > 90 && r.getPixelRatio() > 1) { r.setPixelRatio(Math.max(1, r.getPixelRatio() - .5)); slow = 0; fit(); }   // 느린 기기에서는 해상도를 낮춰요
     eng.cur.update(sd, eng.t); const s = eng.cur, b = s.under;
-    if (b) r.render(b.scene, b.camera);                                                                         // under = 뒤에 깔 장면(열린 문 너머의 광장). cover면 그 장면만 보여요
+    if (b) {                                                                                                    // under = 뒤에 깔 장면(창밖과 열린 문 너머의 광장). cover면 그 장면만 보여요. pane = 화면에서 그릴 칸 [왼쪽, 위, 너비, 높이]
+      const q = s.pane; if (q) { r.clear(); r.setViewport(q[0], eng.h - q[1] - q[3], q[2], q[3]); r.setScissor(q[0], eng.h - q[1] - q[3], q[2], q[3]); r.setScissorTest(true); }
+      r.render(b.scene, b.camera); if (q) { r.setScissorTest(false); r.setViewport(0, 0, eng.w, eng.h); }
+    }
     if (!b) r.render(s.scene, s.camera); else if (!s.cover) { r.autoClear = false; r.clearDepth(); r.render(s.scene, s.camera); r.autoClear = true; }
     if (eng.after) eng.after(dt);
   };
